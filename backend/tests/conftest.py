@@ -8,7 +8,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-from app import main, models
+from app import main, models, visuals
 
 
 def make_pdf(pages: list[str]) -> bytes:
@@ -25,6 +25,13 @@ def make_pdf(pages: list[str]) -> bytes:
 
 
 SENTENCE = "Sparse attention reduces memory use on long documents in every test we ran."
+
+
+@pytest.fixture(autouse=True)
+def skip_browser_check(monkeypatch, request):
+    """Tests use fake visuals. test_visual_check.py runs the real browser check."""
+    if "test_visual_check" not in request.node.nodeid:
+        monkeypatch.setattr(visuals, "check_render", lambda html: None)
 
 
 @pytest.fixture
@@ -48,7 +55,7 @@ def fake_model(monkeypatch):
     responses: list = []
     calls: list = []
 
-    def structured_call(schema, messages):
+    def structured_call(schema, messages, model_name=None):
         calls.append(messages)
         response = responses.pop(0)
         if isinstance(response, Exception):

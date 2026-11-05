@@ -4,7 +4,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
-from app import generation, storage
+from app import generation, storage, visuals
 from app.schemas import QuizDraft, VisualDraft
 from tests.conftest import make_pdf, named_tool_call, valid_guide_payload
 
@@ -14,27 +14,9 @@ SECRET_EXPLANATION = "SECRET-EXPLANATION"
 def visual_payload(**changes) -> dict:
     return {
         "title": "Two methods",
-        "caption": "Notice the cost.",
-        "spec": {
-            "kind": "comparison",
-            "columns": ["A", "B"],
-            "rows": [
-                {"label": "Speed", "values": ["Fast", "Slow"]},
-                {"label": "Cost", "values": ["High", "Low"]},
-            ],
-        },
+        "caption": "Try the slider.",
+        "html": "<p id='secret-code'>Generated page</p>",
         **changes,
-    }
-
-
-def diagram_spec() -> dict:
-    return {
-        "kind": "diagram",
-        "nodes": [{"id": f"n{i}", "label": f"Step {i}"} for i in range(3)],
-        "edges": [
-            {"source": "n0", "target": "n1", "label": "feeds"},
-            {"source": "n1", "target": "n2", "label": "feeds"},
-        ],
     }
 
 
@@ -116,15 +98,137 @@ def test_visual_tool_saves_a_visual_for_the_learning_area(
     visual = session["visuals"][0]
     assert visual["title"] == "Two methods"
     assert visual["message_id"] == session["messages"][-1]["id"]
-    assert "Concept to show: cost" in fake_model[1][-1][1].content
+    assert "What to show: cost" in fake_model[1][-1][1].content
     assert "Sparse attention" in fake_model[1][-1][1].content
-    fetched = client.get(f"/sessions/{session_id}/artifacts/{visual['id']}").json()
-    assert fetched["spec"]["kind"] == "comparison"
+
+
+def make_visual(client, session_id, fake_model, teacher_model, request_id="r1") -> dict:
+    fake_model[0].append(visual_payload())
+    teacher_model.script += [
+        named_tool_call("create_visualization", {"concept": "cost"}),
+        AIMessage("Try the slider."),
+    ]
+    send(client, session_id, "Show me", request_id)
+    return view(client, session_id)["visuals"][-1]
+
+
+def test_code_stays_out_of_the_session_and_the_teacher(
+    client, session_id, fake_model, teacher_model
+):
+    visual = make_visual(client, session_id, fake_model, teacher_model)
+
+    assert "secret-code" not in client.get(f"/sessions/{session_id}").text
+    public = client.get(f"/sessions/{session_id}/artifacts/{visual['id']}")
+    assert "secret-code" not in public.text
+    assert not any("secret-code" in str(m.content) for m in teacher_model.seen[-1])
+
+
+def test_frame_serves_the_code_in_a_sandbox(
+    client, session_id, fake_model, teacher_model
+):
+    visual = make_visual(client, session_id, fake_model, teacher_model)
+
+    frame = client.get(f"/sessions/{session_id}/visuals/{visual['id']}/frame")
+
+    assert frame.status_code == 200
+    assert "secret-code" in frame.text
+    assert "d3" in frame.text
+    policy = frame.headers["content-security-policy"]
+    assert policy.startswith("sandbox allow-scripts;")
+    assert "allow-same-origin" not in policy
+    assert "default-src 'none'" in policy
+
+
+def test_frame_stays_inside_its_session(client, session_id, fake_model, teacher_model):
+    visual = make_visual(client, session_id, fake_model, teacher_model)
+    fake_model[0].append(valid_guide_payload())
+    pdf = make_pdf(["Another paper entirely, with enough readable text to pass checks."])
+    other = client.post(
+        "/sessions", files={"file": ("b.pdf", pdf, "application/pdf")}
+    ).json()["id"]
+
+    assert client.get(f"/sessions/{other}/visuals/{visual['id']}/frame").status_code == 404
+
+
+def test_revising_gives_the_specialist_the_earlier_code(
+    client, session_id, fake_model, teacher_model
+):
+    visual = make_visual(client, session_id, fake_model, teacher_model)
+    fake_model[0].append(visual_payload(title="Revised"))
+    teacher_model.script += [
+        named_tool_call(
+            "create_visualization",
+            {"concept": "bigger", "revise_visual_id": visual["id"]},
+        ),
+        AIMessage("Updated."),
+    ]
+
+    send(client, session_id, "Make it bigger", "r2")
+
+    assert "secret-code" in fake_model[1][-1][1].content
+    assert [v["title"] for v in view(client, session_id)["visuals"]] == [
+        "Two methods",
+        "Revised",
+    ]
+
+
+def test_render_problems_are_sent_back_for_one_repair(
+    client, session_id, fake_model, teacher_model, monkeypatch
+):
+    reports = ["Script error: x is not defined", None]
+    monkeypatch.setattr(visuals, "check_render", lambda html: reports.pop(0))
+    fake_model[0].extend([visual_payload(), visual_payload()])
+    teacher_model.script += [
+        named_tool_call("create_visualization", {"concept": "cost"}),
+        AIMessage("Done."),
+    ]
+
+    send(client, session_id)
+
+    assert "x is not defined" in fake_model[1][-1][-1].content
+    assert len(view(client, session_id)["visuals"]) == 1
+
+
+def test_visual_that_never_renders_is_not_shown(
+    client, session_id, fake_model, teacher_model, monkeypatch
+):
+    monkeypatch.setattr(visuals, "check_render", lambda html: "Blank page.")
+    fake_model[0].extend([visual_payload(), visual_payload()])
+    teacher_model.script += [
+        named_tool_call("create_visualization", {"concept": "cost"}),
+        AIMessage("In words instead."),
+    ]
+
+    send(client, session_id)
+
+    assert view(client, session_id)["visuals"] == []
+    assert "could not be created" in teacher_model.seen[-1][-1].content
+
+
+def test_visuals_from_before_code_generation_still_load(
+    client, session_id, fake_model, teacher_model
+):
+    visual = make_visual(client, session_id, fake_model, teacher_model)
+    old = json.dumps({"id": visual["id"], "title": "Old", "caption": "C", "spec": {}})
+    with storage.connect() as db:
+        db.execute("UPDATE artifacts SET data = ?", (old,))
+
+    assert view(client, session_id)["visuals"][0]["title"] == "Old"
+    frame = client.get(f"/sessions/{session_id}/visuals/{visual['id']}/frame")
+    assert "older version" in frame.text
+
+
+def test_paper_is_served_for_viewing(client, session_id):
+    response = client.get(f"/sessions/{session_id}/paper")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-disposition"].startswith("inline")
+    assert response.content.startswith(b"%PDF-")
+    assert client.get("/sessions/missing/paper").status_code == 404
 
 
 def test_invalid_visual_is_repaired_once(client, session_id, fake_model, teacher_model):
-    bad = visual_payload(source_ids=["p99-1"])
-    fake_model[0].extend([bad, visual_payload()])
+    fake_model[0].extend([{"title": "Incomplete"}, visual_payload()])
     teacher_model.script += [
         named_tool_call("create_visualization", {"concept": "cost"}),
         AIMessage("Done."),
@@ -292,43 +396,14 @@ def test_mock_mode_makes_labelled_artifacts(client, session_id, monkeypatch):
 
     session = view(client, session_id)
     assert session["visuals"][0]["title"].startswith("[MOCK]")
+    assert session["visuals"][0]["caption"].startswith("[MOCK]")
     assert session["quizzes"][0]["title"].startswith("[MOCK]")
 
 
-def test_diagram_visuals_are_accepted():
-    VisualDraft.model_validate(visual_payload(spec=diagram_spec()))
-
-
-def test_diagrams_may_loop_because_processes_repeat():
-    spec = diagram_spec()
-    spec["edges"].append({"source": "n2", "target": "n0", "label": "repeats"})
-    VisualDraft.model_validate(visual_payload(spec=spec))
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        lambda v: v["spec"]["rows"][0]["values"].pop(),
-        lambda v: v["spec"].update(columns=["Only one"]),
-        lambda v: v.update(spec={**diagram_spec(), "edges": []}),
-        lambda v: v.update(
-            spec={
-                **diagram_spec(),
-                "edges": [
-                    {"source": "n0", "target": "n0", "label": "x"},
-                    {"source": "n1", "target": "n2", "label": "x"},
-                ],
-            }
-        ),
-        lambda v: v["spec"].update(kind="chart"),
-    ],
-    ids=["short-row", "one-column", "no-edges", "self-loop", "unknown-kind"],
-)
+@pytest.mark.parametrize("change", [{"html": ""}, {"html": None}, {"title": None}])
 def test_malformed_visuals_are_rejected(change):
-    payload = visual_payload()
-    change(payload)
     with pytest.raises(ValidationError):
-        VisualDraft.model_validate(payload)
+        VisualDraft.model_validate(visual_payload(**change))
 
 
 @pytest.mark.parametrize(

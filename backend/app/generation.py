@@ -2,6 +2,7 @@
 
 import logging
 import random
+from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
 from uuid import uuid4
@@ -9,12 +10,10 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, ValidationError
 
-from . import models
+from . import models, visuals
 from .schemas import (
     ArgumentEdge,
     ArgumentNode,
-    ComparisonRow,
-    ComparisonSpec,
     GlossaryTerm,
     Guide,
     Limitation,
@@ -50,17 +49,38 @@ def check_output(
         ]
         return None, "\n".join(details)
 
-    known_ids = {passage.id for passage in paper.passages}
-    unknown_ids = sorted(output.cited_ids() - known_ids)
-    if unknown_ids:
-        return None, f"These source IDs are not in the paper: {', '.join(unknown_ids)}"
+    drop_unknown_sources(output, {passage.id for passage in paper.passages})
     return output, None
 
 
+def drop_unknown_sources(value: object, known_ids: set[str]) -> None:
+    """Remove citations that would be broken links. They're never worth a repair."""
+    if isinstance(value, list):
+        for item in value:
+            drop_unknown_sources(item, known_ids)
+    elif isinstance(value, BaseModel):
+        if hasattr(value, "source_ids"):
+            value.source_ids = [i for i in value.source_ids if i in known_ids]
+        for name in type(value).model_fields:
+            drop_unknown_sources(getattr(value, name), known_ids)
+
+
 def generate(
-    schema: type[Output], prompt_file: str, request: str, paper: Paper, background: str
+    schema: type[Output],
+    prompt_file: str,
+    request: str,
+    paper: Paper,
+    background: str,
+    extra_check: Callable[[Output], str | None] = lambda _: None,
+    model_name: str | None = None,
 ) -> Output:
     """One specialist model call, validation, and at most one repair."""
+
+    def review(payload: dict) -> tuple[Output | None, str | None]:
+        output, problems = check_output(schema, payload, paper)
+        problems = problems or extra_check(output)
+        return (None, problems) if problems else (output, None)
+
     passages = "\n\n".join(f"[{p.id}] (page {p.page}) {p.text}" for p in paper.passages)
     reader = background.strip() or "Not provided."
     messages = [
@@ -70,8 +90,8 @@ def generate(
         ),
     ]
 
-    payload = models.structured_call(schema, messages)
-    output, problems = check_output(schema, payload, paper)
+    payload = models.structured_call(schema, messages, model_name)
+    output, problems = review(payload)
     if output:
         return output
 
@@ -80,9 +100,7 @@ def generate(
         AIMessage(f"Previous output: {payload}"),
         HumanMessage(f"That output is invalid. Fix these problems:\n{problems}"),
     ]
-    output, problems = check_output(
-        schema, models.structured_call(schema, messages), paper
-    )
+    output, problems = review(models.structured_call(schema, messages, model_name))
     if output:
         return output
 
@@ -99,16 +117,32 @@ def generate_guide(paper: Paper, background: str, mock: bool) -> Guide:
     return generate(Guide, "guide.md", "", paper, background)
 
 
-def generate_visual(paper: Paper, background: str, concept: str) -> Visual:
+def generate_visual(
+    paper: Paper, background: str, concept: str, previous_html: str = ""
+) -> Visual:
+    request = f"What to show: {concept}\n\n"
+    if previous_html:
+        request += f"Revise this existing visual:\n{previous_html}\n\n"
     draft = generate(
-        VisualDraft, "visualization.md", f"Concept to show: {concept}\n\n", paper, background
+        VisualDraft,
+        "visualization.md",
+        request,
+        paper,
+        background,
+        extra_check=lambda visual: visuals.check_render(visual.html),
+        model_name=models.visual_model_name(),
     )
     return Visual(**draft.model_dump(), id=f"v{uuid4().hex}")
 
 
 def generate_quiz(paper: Paper, background: str, objective: str) -> Quiz:
     draft = generate(
-        QuizDraft, "quiz.md", f"Learning objective: {objective}\n\n", paper, background
+        QuizDraft,
+        "quiz.md",
+        f"Learning objective: {objective}\n\n",
+        paper,
+        background,
+        model_name=models.quiz_model_name(),
     )
     return build_quiz(draft)
 
@@ -207,19 +241,22 @@ def mock_guide(paper: Paper) -> Guide:
 
 
 def mock_visual() -> Visual:
-    """Fake visual for development."""
+    """Fake visual for development. It still runs as code in the sandbox."""
     return Visual(
         id=f"v{uuid4().hex}",
-        title="[MOCK] Comparison",
+        title="[MOCK] Slider demo",
         caption="[MOCK] Placeholder caption; no model read this paper.",
-        spec=ComparisonSpec(
-            kind="comparison",
-            columns=["Mock A", "Mock B"],
-            rows=[
-                ComparisonRow(label="Speed", values=["Fast", "Slow"]),
-                ComparisonRow(label="Cost", values=["High", "Low"]),
-            ],
-        ),
+        html="""
+<h2>[MOCK] Slider demo</h2>
+<label>Value <input id="mock-slider" type="range" min="0" max="10" value="3"></label>
+<p>Current value: <output id="mock-output">3</output></p>
+<script>
+  const slider = document.getElementById("mock-slider");
+  slider.addEventListener("input", () => {
+    document.getElementById("mock-output").textContent = slider.value;
+  });
+</script>
+""",
     )
 
 

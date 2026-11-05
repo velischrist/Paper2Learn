@@ -4,16 +4,17 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
 
-from . import generation, ingestion, metrics, models, storage, teacher
+from . import generation, ingestion, metrics, models, storage, teacher, visuals
 from .schemas import (
     Feedback,
     MessageRequest,
     Passage,
     PublicQuiz,
+    PublicVisual,
     QuizAnswerRequest,
     SessionView,
-    Visual,
 )
 
 logger = logging.getLogger(__name__)
@@ -144,11 +145,36 @@ def retry_message(session_id: str, tasks: BackgroundTasks) -> SessionView:
 
 
 @app.get("/sessions/{session_id}/artifacts/{artifact_id}")
-def get_artifact(session_id: str, artifact_id: str) -> Visual | PublicQuiz:
+def get_artifact(session_id: str, artifact_id: str) -> PublicVisual | PublicQuiz:
     artifact = storage.get_public_artifact(session_id, artifact_id)
     if artifact is None:
         raise HTTPException(404, "Artifact not found.")
     return artifact
+
+
+@app.get("/sessions/{session_id}/visuals/{visual_id}/frame")
+def get_visual_frame(session_id: str, visual_id: str) -> HTMLResponse:
+    """The generated page. Its headers sandbox it even if opened directly."""
+    visual = storage.get_visual(session_id, visual_id)
+    if visual is None:
+        raise HTTPException(404, "Visual not found.")
+    return HTMLResponse(
+        visuals.build_document(visual.html),
+        headers={"Content-Security-Policy": visuals.CONTENT_SECURITY_POLICY},
+    )
+
+
+@app.get("/sessions/{session_id}/paper")
+def get_paper_file(session_id: str) -> FileResponse:
+    paper = storage.get_paper(session_id)
+    if paper is None:
+        raise HTTPException(404, "Session not found.")
+    return FileResponse(
+        paper.file_path,
+        media_type="application/pdf",
+        filename=paper.filename,
+        content_disposition_type="inline",
+    )
 
 
 @app.post("/sessions/{session_id}/quizzes/{quiz_id}/answers")

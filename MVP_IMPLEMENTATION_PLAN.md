@@ -1,5 +1,12 @@
 # Paper2Learn — simple MVP implementation plan
 
+> **Update, November 4, 2026:** All four milestones are built. These later decisions override this plan where they conflict:
+>
+> - Chat is the main interface. The guide, PDF, visuals, and quizzes are artifacts in a switchable panel, so visuals and quizzes no longer appear in a learning area or in chat.
+> - `create_visualization` takes a brief, and a specialist model writes the visual as code, with no prescribed format. Generated code runs only in a sandboxed iframe with no network access, after a headless browser check with one repair attempt. This replaces "do not execute generated code" and the structured diagram and comparison specifications.
+> - `create_quiz` takes only a learning objective, and both specialists read the whole paper. Visuals and quizzes have their own model settings, `OPENROUTER_VISUAL_MODEL` and `OPENROUTER_QUIZ_MODEL`.
+> - Citations are optional. Missing ones are fine, and unknown ones are dropped without a repair.
+
 Updated November 4, 2026. This is the current coding-agent handoff and supersedes the earlier, more extensive plan. Keep the implementation small, readable, and easy to change. Application implementation has not started in this planning conversation.
 
 ## 1. What to build

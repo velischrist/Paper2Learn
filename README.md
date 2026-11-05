@@ -1,6 +1,6 @@
 # Paper2Learn
 
-Upload a research paper and get a plain-language summary, a glossary, and a flowchart of its argument. Then ask an AI teacher about it, request visuals, and take practice quizzes.
+Upload a research paper and talk it through with an AI teacher. The chat is the main view. Beside it is a panel of artifacts you can switch between: a guide to the paper, the PDF, and any visuals and quizzes the teacher makes for you.
 
 This is a course project for local use and small pilot studies. It has no user accounts, so don't put it on the public internet.
 
@@ -33,14 +33,14 @@ Open **http://localhost:5173**. Press `Ctrl+C` in the terminal to stop.
 
 ## What to try
 
-1. Upload a paper. It must be a PDF with selectable text, at most 30 pages and 20 MB. For a quick test, use [Attention Is All You Need](https://arxiv.org/pdf/1706.03762). The guide takes about 30 seconds.
-2. Open **Terms to know** at the top right, and click a page link such as `p. 6` to see the source passage.
+1. Upload a paper. It must be a PDF with selectable text, at most 30 pages and 20 MB. For a quick test, use [Attention Is All You Need](https://arxiv.org/pdf/1706.03762). The guide takes about 30 seconds and opens in the panel on the right.
+2. Open **Terms to know** at the top right, and click a page link such as `p. 6` to see the source passage. The **Paper** tab shows the PDF.
 3. Ask the teacher a question, then a follow-up that depends on the first answer.
-4. Click **Show me visually**. The visual appears in the learning area on the left.
-5. Click **Quiz me** and answer in the chat. A wrong answer gets one more try. Then ask the teacher why you got it wrong.
+4. Click **Show me visually**. A specialist writes a simple visual as code. It opens in the **Visualizations** tab, and you can ask the teacher to change it.
+5. Click **Quiz me** and answer in the **Quizzes** tab. A wrong answer gets one more try. Then ask the teacher why you got it wrong.
 6. Click **Explain more simply**.
 7. Reload the page. Your work comes back, because the session ID is in the URL.
-8. Fill in the optional feedback at the bottom of the page.
+8. Fill in the optional feedback at the bottom of the **Guide** tab.
 
 ## If something goes wrong
 
@@ -52,6 +52,7 @@ Open **http://localhost:5173**. Press `Ctrl+C` in the terminal to stop.
 | "OpenRouter rejected the API key" | Check the key in `backend/.env`, then restart. |
 | "too few credits" | Add credit on OpenRouter. |
 | "OpenRouter rejected the request" | The model may not support structured outputs and tool calling. Change `OPENROUTER_MODEL`. |
+| `Could not install Chromium` | Install Chrome, or run `uv run playwright install chromium` in `backend`. Without a browser, visuals still work but aren't test-run first. |
 | "It looks scanned" | The PDF is an image. Use one with selectable text. |
 | A reply or guide fails | Click **Try again**. Details are in the terminal. |
 
@@ -62,19 +63,21 @@ Settings go in `backend/.env`. Restart the app after changing them.
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | Your key. It stays in the backend. | Required |
-| `OPENROUTER_MODEL` | Any OpenRouter model with structured outputs and tool calling. | `anthropic/claude-sonnet-5.5` |
-| `OPENROUTER_TIMEOUT_SECONDS` | Timeout for each model request. | 180 |
+| `OPENROUTER_MODEL` | The teacher and guide. Needs structured outputs and tool calling. | `anthropic/claude-sonnet-5.5` |
+| `OPENROUTER_VISUAL_MODEL` | Writes visuals. Needs structured outputs. | `anthropic/claude-sonnet-5.5` |
+| `OPENROUTER_QUIZ_MODEL` | Writes quizzes. Needs structured outputs. | `anthropic/claude-opus-5.5` |
+| `OPENROUTER_TIMEOUT_SECONDS` | Timeout for teacher and guide requests. Visuals and quizzes get 6 minutes. | 180 |
 | `PAPER2LEARN_MAX_INPUT_TOKENS` | Longer papers are rejected, never cut short. | 120000 |
 | `PAPER2LEARN_MOCK_LLM` | `true` uses fake content. | `false` |
 | `PAPER2LEARN_DATA_DIR` | Where the databases and PDFs go. | `backend/data` |
 
-Only `anthropic/claude-sonnet-5.5` has been tested. Other models may need prompt changes.
+Only these default models have been through full testing. If the provider's content filter stops a visual or quiz reply, which has happened on a harmless biology paper, that call falls back to `OPENROUTER_MODEL`. The export records which model actually ran.
 
-In our two pilot sessions, a guide took 23–37 seconds, a chat reply 3–7 seconds, and a visual or quiz 9–22 seconds. A full session cost an estimated $0.30–$0.60, based on token counts and OpenRouter's listed prices.
+In testing, a guide took 20–36 seconds, a chat reply about 5 seconds, a new visual about 25 seconds, and a quiz 15–25 seconds. A full session with two visuals and a quiz cost an estimated $0.40–$0.70, based on token counts and OpenRouter's listed prices.
 
 ## Running a pilot
 
-**What the app stores.** `backend/data` holds uploaded PDFs, backgrounds, conversations, generated content, quiz answers, feedback, and generation times and token counts. It stays on the computer running the app and is ignored by git. Delete the folder to erase everything.
+**What the app stores.** `backend/data` holds uploaded PDFs, backgrounds, conversations, generated content including visual code, quiz answers, feedback, and generation times and token counts. It stays on the computer running the app and is ignored by git. Delete the folder to erase everything.
 
 **What leaves that computer.** Papers, backgrounds, and messages go to OpenRouter and its model providers. Tell participants what is collected and sent before they start. The upload page says this too.
 
@@ -94,7 +97,7 @@ In the export, `attempt: 1` is a learner's first try, which is the fairer measur
 ## Tests
 
 ```sh
-# Backend, with fake model responses
+# Backend, with fake model responses and a real headless browser for visual checks
 cd backend && uv run pytest
 
 # Type check and build
@@ -111,11 +114,12 @@ cd backend && uv run python live_smoke.py path/to/paper.pdf
 
 ### Checks performed
 
-November 4, 2026, using `anthropic/claude-sonnet-5.5`:
+November 4, 2026, using the default models:
 
-- Full live journeys on one CS paper (*Attention Is All You Need*) and one biology paper (a PLOS Biology study of gut microbiota): upload, guide, chat with follow-ups, both kinds of visual, quiz, feedback, reload, and export.
+- Full live journeys through the chat and artifact panel on one CS paper (*Attention Is All You Need*) and one biology paper (a PLOS Biology study of gut microbiota): upload, guide, chat with follow-ups, generated visuals and revisions, quiz, Paper tab, reload, and export.
+- Generated visuals run through the real pipeline, including the browser check, on both papers.
 - Crash recovery with the live model: killing the backend during a reply, then retrying.
-- Manual review of the generated content on those two papers by the developer, not by experts in those fields.
+- Manual review of generated content on those two papers by the developer, not by experts in those fields.
 
 Not tested: real users, other models, papers beyond these two, Windows, or concurrent users.
 
@@ -124,7 +128,8 @@ Not tested: real users, other models, papers beyond these two, Windows, or concu
 - Two-column PDFs can have figure captions mixed into the extracted text.
 - The app checks that cited passages exist, not that they support the claim.
 - Paper search is keyword-based.
-- Branching flowcharts need sideways scrolling on phones.
+- A generated visual passing its automatic run shows that it works, not that it's accurate. Review visuals by using them.
+- Branching flowcharts need sideways scrolling on phones, and most phone browsers can't show a PDF inside a page, so the Paper tab links to it.
 - Replies appear all at once rather than streaming.
 - If a reply fails and you send a new message instead of clicking **Try again**, the teacher doesn't see the failed question.
 
@@ -133,11 +138,15 @@ Not tested: real users, other models, papers beyond these two, Windows, or concu
 ```text
 React frontend <-> FastAPI backend
                      |- Guide workflow: extract PDF -> generate -> validate -> save
-                     |- Teacher (LangChain agent, through OpenRouter)
+                     |- Teacher (one LangChain agent, through OpenRouter)
                           |- read_paper_sections
-                          |- create_visualization -> model call -> validate -> save
-                          |- create_quiz          -> model call -> validate -> save
+                          |- create_visualization -> specialist writes code -> test-run -> save
+                          |- create_quiz          -> specialist call -> validate -> save
 ```
+
+The teacher decides what to do and gives the specialist a brief. The specialist has the whole paper but not the chat, and the code never enters the teacher's conversation.
+
+Generated code is untrusted. It runs only inside a sandboxed iframe with a unique origin and no network, so it can't reach the app or anything else (`backend/app/visuals.py`). Before saving, a headless browser loads it, moves its controls, and sends any errors back to the specialist for one repair. If it still fails, the teacher explains in words instead.
 
 Start with `backend/app/teacher.py` and `backend/app/generation.py`. Prompts are in `backend/app/prompts/`, and the interface is in `frontend/src/components/`. To run the servers separately, for example to get automatic reloads:
 

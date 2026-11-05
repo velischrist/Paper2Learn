@@ -40,6 +40,13 @@ See `MVP_DESIGN.md` for the agreed design and `MVP_IMPLEMENTATION_PLAN.md` for t
 
 The user explicitly prioritizes a simple, understandable MVP that is easy to iterate on. Use OpenRouter for LLM calls; the user has an OpenRouter API key available. Keep the key in backend environment configuration and the model configurable. The simplified implementation plan supersedes the earlier extensive specification. Initially defer web search, general filesystem tools, and shell/code execution for the running teacher; ordinary backend code handles paper access and storage.
 
+On November 4, 2026, after the MVP was built, the user made these decisions, which supersede the static-visual and page-layout parts above:
+
+- Chat is the main interface. The guide, PDF, visuals, and quizzes are artifacts of the conversation, shown in a panel on the right that the learner switches between, a bit like Claude's or ChatGPT's artifacts.
+- Every visual is code written by a specialist, with no prescribed format. The specialist handles all visualization, which also keeps code out of the teacher's context. For now, keep visuals simple: a clear figure, not an interactive app.
+- Visuals are grouped under one Visualizations tab, and quizzes under one Quizzes tab.
+- Keep generation prompts simple, use strong models for visuals and quizzes, and do not over-prescribe them. Citations are optional.
+
 ---
 
 Saved from the project description supplied by the user on November 3, 2026. This file is the durable reference for the project's purpose and goals; update it when the user explicitly changes those goals.

@@ -27,10 +27,11 @@ def record(session_id: str, kind: Kind, mock: bool = False) -> Iterator[None]:
             succeeded = True
         finally:
             totals = list(usage.usage_metadata.values())
+            used = ", ".join(usage.usage_metadata) or os.getenv("OPENROUTER_MODEL", "")
             storage.add_generation(
                 session_id,
                 kind,
-                model="mock" if mock else os.getenv("OPENROUTER_MODEL", ""),
+                model="mock" if mock else used,
                 seconds=round(time.monotonic() - started, 2),
                 succeeded=succeeded,
                 input_tokens=sum(t["input_tokens"] for t in totals) if totals else None,

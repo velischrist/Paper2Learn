@@ -18,22 +18,11 @@ export type Guide = {
   limitations: (Sourced & { text: string })[];
 };
 
-export type DiagramSpec = {
-  kind: "diagram";
-  nodes: { id: string; label: string; detail: string }[];
-  edges: ArgumentEdge[];
-};
-export type ComparisonSpec = {
-  kind: "comparison";
-  columns: string[];
-  rows: { label: string; values: string[] }[];
-};
 export type Visual = Sourced & {
   id: string;
   message_id: number | null;
   title: string;
   caption: string;
-  spec: DiagramSpec | ComparisonSpec;
 };
 
 export type QuizQuestion = Sourced & {
@@ -97,6 +86,11 @@ export function createSession(file: File, background: string) {
   form.append("background", background);
   return request<Session>("/sessions", { method: "POST", body: form });
 }
+
+export const paperUrl = (sessionId: string) => `/api/sessions/${sessionId}/paper`;
+
+export const visualFrameUrl = (sessionId: string, visualId: string) =>
+  `/api/sessions/${sessionId}/visuals/${visualId}/frame`;
 
 export const getSession = (id: string) => request<Session>(`/sessions/${id}`);
 

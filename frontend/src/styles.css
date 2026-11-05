@@ -6,6 +6,7 @@
   --line: #e2ddd3;
   --accent: #2f5d8a;
   --accent-soft: #e6eef6;
+  --user-bg: #efeae0;
   --danger: #a3312b;
   --warn-bg: #fdf0cf;
   --warn-ink: #6b4e00;
@@ -49,15 +50,29 @@ button.primary { color: #fff; background: var(--accent); border-color: var(--acc
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0.6rem 1.25rem;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
-.brand { padding: 0.2rem 0; font-weight: 700; background: none; border: none; }
+.brand { flex: none; padding: 0.2rem 0; font-weight: 700; background: none; border: none; }
+.header-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.header-actions { display: flex; flex: none; gap: 0.5rem; }
+.header-actions > button, .glossary > button { padding: 0.25rem 0.7rem; font-size: 0.9rem; }
 
 .mock-banner {
   margin: 0;
-  padding: 0.5rem 1.25rem;
+  padding: 0.25rem 1.25rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--warn-ink);
   background: var(--warn-bg);
@@ -94,65 +109,172 @@ form .primary { margin-top: 1.4rem; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
+/* The screen fills the viewport, and the chat and the panel each scroll on their own. */
+.screen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.screen .app-header { padding-block: 0.5rem; }
+.view-switch { display: none; }
+
 .workspace {
+  --panel-width: clamp(26rem, 46%, 56rem);
+  position: relative;
+  flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
-  align-items: start;
-  gap: 1.5rem;
-  max-width: 76rem;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  grid-template-columns: minmax(0, 1fr) var(--panel-width);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
 }
+.workspace.panel-closed { grid-template-columns: minmax(0, 1fr); }
+
+/*
+ * Hide with visibility, never display: none. Elements keep their size and scroll
+ * position, so a visual doesn't see its frame collapse and nothing jumps back to the top.
+ */
+.workspace.panel-closed .artifact-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--panel-width);
+  visibility: hidden;
+}
+
+.teacher { display: flex; flex-direction: column; min-width: 0; }
+.chat-log { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 1.75rem 1.25rem 0.5rem; }
+.chat-thread, .chat-form { width: 100%; max-width: 46rem; margin-inline: auto; }
+.chat-thread > p { margin: 0 0 1rem; }
+.chat-empty { margin-top: 18vh; text-align: center; }
+.chat-empty h2 { font-size: 1.4rem; font-weight: 600; }
+.chat-empty p { max-width: 28rem; margin: 0.5rem auto 0; }
+.message { margin-bottom: 1.25rem; overflow-wrap: anywhere; }
+.message p { margin: 0 0 0.6rem; }
+.message p:last-child { margin-bottom: 0; }
+.message.user {
+  width: fit-content;
+  max-width: 85%;
+  margin-left: auto;
+  padding: 0.5rem 0.85rem;
+  white-space: pre-wrap;
+  background: var(--user-bg);
+  border-radius: 14px;
+}
+.message .sources { white-space: normal; }
+.source-link:last-child { margin-right: 0; }
+.chat-error { margin-bottom: 1rem; }
+.chat-error p { margin: 0 0 0.4rem; }
+
+.artifact-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: min(100%, 22rem);
+  margin-top: 0.7rem;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+  border-radius: 10px;
+}
+.artifact-card + .artifact-card { margin-top: 0.4rem; }
+.artifact-card.shown { background: var(--accent-soft); border-color: var(--accent); }
+.artifact-card svg { flex: none; width: 1.35rem; height: 1.35rem; }
+.artifact-card path, .icon-button path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.artifact-card path { stroke: var(--accent); }
+.artifact-card-text { display: grid; min-width: 0; line-height: 1.3; }
+.artifact-card-kind { font-size: 0.75rem; color: var(--muted); }
+.artifact-card-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.teacher .chat-form { flex: none; margin-top: 0; padding: 0.5rem 1.25rem 1rem; max-width: 48.5rem; }
+.suggestions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.55rem; }
+.suggestions button { padding: 0.2rem 0.65rem; font-size: 0.85rem; color: var(--muted); background: none; border-radius: 999px; }
+.suggestions button:hover:enabled { color: var(--ink); }
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.composer:focus-within { border-color: var(--accent); }
+.composer textarea { display: block; flex: 1; min-width: 0; padding: 0.25rem 0.6rem; resize: none; background: none; border: none; outline: none; }
+.chat-form .error { margin: 0.4rem 0 0; font-size: 0.87rem; }
+
+.artifact-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.artifact-bar { display: flex; flex: none; align-items: center; gap: 0.25rem; padding-right: 0.5rem; border-bottom: 1px solid var(--line); }
+.artifact-tabs {
+  flex: 1;
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.artifact-tab {
+  flex: none;
+  max-width: 12rem;
+  padding: 0.6rem 0.6rem 0.5rem;
+  overflow: hidden;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.artifact-tab:hover { color: var(--ink); }
+.artifact-tab[aria-selected="true"] { font-weight: 600; color: var(--ink); border-bottom-color: var(--accent); }
+.artifact-tab:focus-visible { outline-offset: -2px; }
+.icon-button { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; color: var(--muted); background: none; border: none; }
+.icon-button:hover { color: var(--ink); background: var(--bg); }
+.icon-button svg { width: 1.1rem; height: 1.1rem; }
+
+.artifact-panes { position: relative; flex: 1; min-height: 0; }
+.artifact-pane { position: absolute; inset: 0; overflow-y: auto; visibility: hidden; }
+/* Inherited, so that closing the whole panel hides this pane too. */
+.artifact-pane.active { visibility: inherit; }
+
+.artifact-group { display: flex; flex-direction: column; height: 100%; }
+.group-picker { flex: none; padding: 0.6rem 1.5rem; border-bottom: 1px solid var(--line); }
+.group-picker select {
+  width: 100%;
+  max-width: 30rem;
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.group-items { position: relative; flex: 1; min-height: 0; }
+/* Hidden like .artifact-pane, so that a visual's frame keeps its size. */
+.group-item { position: absolute; inset: 0; overflow-y: auto; visibility: hidden; }
+.group-item.active { visibility: inherit; }
+.group-empty { margin: 0; padding: 2.5rem 1.5rem; text-align: center; color: var(--muted); }
+
+.learning, .quiz { max-width: 44rem; margin-inline: auto; padding: 1.5rem 1.5rem 2.5rem; }
+.learning h1 { font-size: 1.55rem; }
 .learning section { margin-top: 2rem; }
 .learning section > h2 { margin-bottom: 0.6rem; }
 .learning section p { margin: 0 0 0.7rem; }
 .learning ul, .learning ol { margin: 0; padding-left: 1.3rem; }
 .learning li { margin-bottom: 0.45rem; }
 .eyebrow { margin: 0 0 0.3rem; font-size: 0.87rem; color: var(--muted); overflow-wrap: anywhere; }
-
-.teacher {
-  position: sticky;
-  top: 4.25rem;
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 5.5rem);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.teacher > h2 { padding: 0.8rem 1rem; border-bottom: 1px solid var(--line); }
-.chat-log { position: relative; flex: 1; overflow-y: auto; padding: 0.8rem 1rem; }
-.chat-log > p { margin: 0; }
-.message { margin-bottom: 0.8rem; font-size: 0.95rem; overflow-wrap: anywhere; }
-.message p { margin: 0 0 0.5rem; }
-.message p:last-child { margin-bottom: 0; }
-.message.user {
-  width: fit-content;
-  max-width: 88%;
-  margin-left: auto;
-  padding: 0.4rem 0.7rem;
-  white-space: pre-wrap;
-  background: var(--accent-soft);
-  border-radius: 10px;
-}
-.message .sources { white-space: normal; }
-.source-link:last-child { margin-right: 0; }
-.chat-error { margin-bottom: 0.8rem; font-size: 0.93rem; }
-.chat-error p { margin: 0 0 0.4rem; }
-.chat-form { padding: 0.7rem 1rem; border-top: 1px solid var(--line); }
-.chat-form textarea { display: block; resize: none; }
-.suggestions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
-.suggestions button { padding: 0.2rem 0.55rem; font-size: 0.82rem; border-radius: 999px; }
-.visual-link {
-  display: block;
-  margin-top: 0.4rem;
-  padding: 0.3rem 0.6rem;
-  font-size: 0.87rem;
-  text-align: left;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: none;
-}
 
 .privacy { margin-top: 1.5rem; }
 .feedback { padding-top: 1.25rem; border-top: 1px solid var(--line); }
@@ -164,53 +286,40 @@ form .primary { margin-top: 1.4rem; }
 .feedback .actions { justify-content: flex-start; align-items: center; margin-top: 0.8rem; }
 .feedback .actions p { margin: 0; }
 
-.visual {
-  scroll-margin-top: 5rem;
-  margin-bottom: 1.25rem;
-  padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.visual h3 { margin: 0 0 0.25rem; font-size: 1rem; }
-.visual .flowchart { margin: 0.75rem 0; border: none; }
-.visual ol { font-size: 0.93rem; }
-.table-scroll { overflow-x: auto; margin-top: 0.75rem; }
-.comparison { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
-.comparison th, .comparison td {
-  padding: 0.5rem 0.6rem;
-  text-align: left;
-  vertical-align: top;
+.visual, .paper { display: flex; flex-direction: column; height: 100%; margin: 0; }
+.visual figcaption { flex: none; padding: 1rem 1.5rem 0.85rem; border-bottom: 1px solid var(--line); }
+.visual figcaption p { margin: 0.2rem 0 0; font-size: 0.93rem; color: var(--muted); }
+.visual iframe, .paper iframe { flex: 1; width: 100%; min-height: 0; border: none; }
+
+.paper-bar {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 1rem;
+  font-size: 0.85rem;
+  color: var(--muted);
   border-bottom: 1px solid var(--line);
 }
-.comparison thead th { background: var(--accent-soft); }
+.paper-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper-bar a { flex: none; color: var(--accent); }
 
-.quiz {
-  margin-top: 0.6rem;
-  padding: 0.75rem;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.quiz h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
-.quiz-question { margin-bottom: 0.9rem; }
-.quiz-question p { margin: 0 0 0.4rem; }
+.quiz h3 { margin: 0 0 1.25rem; font-size: 1.25rem; line-height: 1.25; }
+.quiz-question { margin-bottom: 1.75rem; }
+.quiz-question p { margin: 0 0 0.5rem; }
 .quiz-prompt { font-weight: 600; }
 .quiz-option {
   display: block;
   width: 100%;
-  margin-bottom: 0.3rem;
-  padding: 0.35rem 0.6rem;
-  font-size: 0.9rem;
+  margin-bottom: 0.4rem;
+  padding: 0.55rem 0.8rem;
   text-align: left;
 }
 .quiz-option:disabled { opacity: 1; cursor: default; }
 .quiz-option.right { color: var(--right-ink); background: var(--right-bg); border-color: var(--right-ink); }
 .quiz-option.wrong { color: var(--danger); background: var(--wrong-bg); border-color: var(--danger); }
-.quiz-feedback { font-size: 0.9rem; }
+.quiz-feedback { margin-top: 0.6rem; font-size: 0.93rem; }
 .quiz-score { margin: 0; font-weight: 600; }
-.chat-form .primary { margin-top: 0.5rem; }
-.chat-form .error { margin: 0.4rem 0 0; font-size: 0.87rem; }
 
 .sources { white-space: nowrap; }
 .source-link {
@@ -286,6 +395,7 @@ form .primary { margin-top: 1.4rem; }
 }
 .source-viewer::backdrop { background: rgb(35 38 43 / 0.4); }
 .source-body { padding: 1.25rem; }
+.source-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .source-viewer blockquote {
   max-height: 55vh;
   overflow-y: auto;
@@ -294,11 +404,37 @@ form .primary { margin-top: 1.4rem; }
   border-left: 3px solid var(--accent);
 }
 
+/* One view at a time. Keep in step with DESKTOP in Workspace.tsx. */
 @media (max-width: 860px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); padding: 1rem 1rem 2rem; }
-  .teacher { position: static; height: 85vh; }
   .app-header { padding: 0.6rem 1rem; }
+  .mock-banner { padding-inline: 1rem; }
   h1 { font-size: 1.55rem; }
+  .header-title, .panel-close, .panel-reopen { display: none; }
+
+  .view-switch {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    padding: 0.3rem 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .view-switch button { padding: 0.25rem; font-size: 0.9rem; color: var(--muted); background: none; border: none; }
+  .view-switch button[aria-pressed="true"] { font-weight: 600; color: var(--ink); background: var(--user-bg); }
+
+  .workspace { display: block; }
+  .teacher, .artifact-panel, .workspace.panel-closed .artifact-panel { position: absolute; inset: 0; width: auto; }
+  .workspace.panel-open .teacher { visibility: hidden; }
+  .artifact-panel { border-left: none; }
+  .artifact-bar { padding-right: 0; }
+  .artifact-tabs { padding: 0 0.5rem; }
+
+  .chat-log { padding: 1rem 1rem 0.5rem; }
+  .teacher .chat-form { padding: 0.5rem 1rem 0.75rem; }
+  .chat-empty { margin-top: 12vh; }
+  .learning, .quiz { padding: 1.25rem 1rem 2rem; }
+  .visual figcaption { padding: 0.75rem 1rem; }
 }
 
 .visually-hidden {

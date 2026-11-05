@@ -86,27 +86,36 @@ def read_paper_sections(
 
 
 @tool
-def create_visualization(runtime: ToolRuntime[TeacherContext], concept: str) -> str:
-    """Create a static visual of one concept and show it in the learning area.
+def create_visualization(
+    runtime: ToolRuntime[TeacherContext], concept: str, revise_visual_id: str = ""
+) -> str:
+    """Have a specialist build a visual as code. It opens in the artifact panel.
 
     Args:
-        concept: What to show, such as "how a query is matched against keys".
+        concept: A brief for the specialist: what to show, and what this learner finds
+            hard or wants to explore. It has the paper but not this conversation.
+        revise_visual_id: To change an existing visual, its ID. Otherwise leave empty.
     """
     context = runtime.context
+    previous = storage.get_visual(context.session.id, revise_visual_id)
     try:
         with metrics.record(context.session.id, "visual"):
             visual = generation.generate_visual(
-                context.paper, context.session.background, concept
+                context.paper,
+                context.session.background,
+                concept,
+                previous.html if previous else "",
             )
     except GenerationError as exc:
         return f"The visual could not be created. {exc}"
     storage.save_artifact(context.session.id, visual)
+    # Title and caption only. The code stays out of the teacher's conversation.
     return f"Saved visual {visual.id}, titled '{visual.title}'. {visual.caption}"
 
 
 @tool
 def create_quiz(runtime: ToolRuntime[TeacherContext], learning_objective: str) -> str:
-    """Create a three-question practice quiz and show it below your reply.
+    """Create a three-question practice quiz. It opens in the artifact panel.
 
     Args:
         learning_objective: What the quiz checks, such as "why attention is scaled".

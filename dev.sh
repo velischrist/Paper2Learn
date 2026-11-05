@@ -34,6 +34,9 @@ fi
 
 echo "Installing dependencies..."
 (cd backend && uv sync --quiet)
+# Generated visuals are test-run in a headless browser before learners see them.
+(cd backend && uv run playwright install chromium >/dev/null) ||
+  echo "Could not install Chromium. Visuals will use an installed Chrome, or go unchecked."
 (cd frontend && npm install --silent --no-fund --no-audit)
 
 (cd backend && exec .venv/bin/uvicorn app.main:app --port "$BACKEND_PORT" --log-level warning) &

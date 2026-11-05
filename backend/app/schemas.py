@@ -10,10 +10,8 @@ SOURCES = "Optional supporting passage IDs."
 MAX_QUIZ_ATTEMPTS = 2  # A second wrong answer reveals the correct one.
 
 
-def check_flow(
-    node_ids: list[str], pairs: list[tuple[str, str]], allow_cycles: bool = False
-) -> None:
-    """Require a drawable graph: known nodes, no repeats, and no loose nodes."""
+def check_flow(node_ids: list[str], pairs: list[tuple[str, str]]) -> None:
+    """Require a drawable graph: known nodes, no repeats, no loose nodes, no cycles."""
     if len(set(node_ids)) != len(node_ids):
         raise ValueError("Node IDs must be unique.")
     if len(set(pairs)) != len(pairs):
@@ -27,9 +25,6 @@ def check_flow(
     unconnected = set(node_ids) - {node for pair in pairs for node in pair}
     if unconnected:
         raise ValueError(f"Nodes have no edges: {sorted(unconnected)}.")
-
-    if allow_cycles:
-        return
 
     # Repeatedly remove nodes with no incoming edge; a cycle leaves some behind.
     remaining, edges = set(node_ids), set(pairs)
@@ -111,66 +106,35 @@ class Guide(BaseModel):
         )
         return self
 
-    def cited_ids(self) -> set[str]:
-        groups = [*self.summary, *self.glossary, *self.argument_nodes, *self.limitations]
-        return {source_id for item in groups for source_id in item.source_ids}
-
-
-class DiagramNode(BaseModel):
-    id: str = Field(description="Short unique ID, such as 'n1'.")
-    label: str = Field(max_length=60, description="A few words for the box.")
-    detail: str = Field(default="", description="One sentence explaining this node.")
-
-
-class DiagramSpec(BaseModel):
-    kind: Literal["diagram"]
-    nodes: list[DiagramNode] = Field(min_length=3, max_length=8)
-    edges: list[ArgumentEdge] = Field(min_length=2)
-
-    @model_validator(mode="after")
-    def is_a_connected_flow(self) -> "DiagramSpec":
-        # Unlike an argument, a process can really repeat.
-        check_flow(
-            [node.id for node in self.nodes],
-            [(edge.source, edge.target) for edge in self.edges],
-            allow_cycles=True,
-        )
-        return self
-
-
-class ComparisonRow(BaseModel):
-    label: str
-    values: list[str] = Field(description="One value per column, in column order.")
-
-
-class ComparisonSpec(BaseModel):
-    kind: Literal["comparison"]
-    columns: list[str] = Field(min_length=2, max_length=4)
-    rows: list[ComparisonRow] = Field(min_length=2, max_length=8)
-
-    @model_validator(mode="after")
-    def rows_fill_every_column(self) -> "ComparisonSpec":
-        for row in self.rows:
-            if len(row.values) != len(self.columns):
-                raise ValueError(f"Row '{row.label}' needs one value per column.")
-        return self
-
 
 class VisualDraft(BaseModel):
     """The schema requested from the model."""
 
     title: str
-    caption: str = Field(description="One or two sentences saying what to notice.")
-    spec: DiagramSpec | ComparisonSpec
+    caption: str = Field(description="At most two sentences on what to try or notice.")
+    html: str = Field(
+        min_length=1,
+        description="Body content of the page, including <style> and <script> tags.",
+    )
     source_ids: list[str] = Field(default_factory=list, description=SOURCES)
-
-    def cited_ids(self) -> set[str]:
-        return set(self.source_ids)
 
 
 class Visual(VisualDraft):
+    """Includes the code, which the browser gets only through the sandboxed frame."""
+
     id: str
     message_id: int | None = None
+
+    def to_public(self) -> "PublicVisual":
+        return PublicVisual(**self.model_dump(exclude={"html"}))
+
+
+class PublicVisual(BaseModel):
+    id: str
+    title: str
+    caption: str
+    source_ids: list[str]
+    message_id: int | None
 
 
 class QuizQuestionDraft(BaseModel):
@@ -194,9 +158,6 @@ class QuizDraft(BaseModel):
 
     title: str
     questions: list[QuizQuestionDraft] = Field(min_length=3, max_length=3)
-
-    def cited_ids(self) -> set[str]:
-        return {source_id for q in self.questions for source_id in q.source_ids}
 
 
 class QuizQuestion(QuizQuestionDraft):
@@ -306,6 +267,6 @@ class SessionView(BaseModel):
     messages: list[Message]
     chat_status: ChatStatus
     chat_error: str | None
-    visuals: list[Visual]
+    visuals: list[PublicVisual]
     quizzes: list[PublicQuiz]
     feedback: Feedback | None

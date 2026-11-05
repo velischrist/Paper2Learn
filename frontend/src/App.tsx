@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { getSession, NotFoundError, retrySession, Session } from "./api";
-import GlossaryPopover from "./components/GlossaryPopover";
-import GuideView from "./components/GuideView";
-import SourceViewer from "./components/SourceViewer";
+import { getSession, NotFoundError, Quiz, retrySession, Session } from "./api";
+import AppHeader from "./components/AppHeader";
 import UploadForm from "./components/UploadForm";
+import Workspace from "./components/Workspace";
 
 const POLL_MS = 1000;
 
@@ -15,7 +14,6 @@ export default function App() {
   const [sessionId, setSessionId] = useState(sessionIdFromUrl);
   const [session, setSession] = useState<Session | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [openSource, setOpenSource] = useState<string | null>(null);
 
   const showSession = useCallback((next: Session) => {
     window.history.pushState(null, "", `?session=${next.id}`);
@@ -82,24 +80,33 @@ export default function App() {
     }
   };
 
-  const guide = session?.guide ?? null;
+  // Based on the latest session, since a reply can arrive while an answer is in flight.
+  const updateQuiz = useCallback((quiz: Quiz) => {
+    setSession(
+      (current) =>
+        current && {
+          ...current,
+          quizzes: current.quizzes.map((other) => (other.id === quiz.id ? quiz : other)),
+        },
+    );
+  }, []);
+
+  if (session?.status === "ready" && session.guide) {
+    return (
+      <Workspace
+        key={session.id}
+        guide={session.guide}
+        session={session}
+        onSessionChange={setSession}
+        onQuizChange={updateQuiz}
+        onHome={startOver}
+      />
+    );
+  }
 
   return (
     <div className="app">
-      <header className="app-header">
-        <button className="brand" onClick={startOver}>
-          Paper2Learn
-        </button>
-        {guide && session && (
-          <GlossaryPopover terms={guide.glossary} onOpenSource={setOpenSource} />
-        )}
-      </header>
-
-      {session?.mock && (
-        <p className="mock-banner" role="status">
-          Mock mode: this content is fake and no model read the paper.
-        </p>
-      )}
+      <AppHeader mock={session?.mock} onHome={startOver} />
 
       {!sessionId && <UploadForm onCreated={showSession} />}
 
@@ -130,23 +137,6 @@ export default function App() {
             <button onClick={startOver}>Upload a different paper</button>
           </div>
         </main>
-      )}
-
-      {session?.status === "ready" && guide && (
-        <GuideView
-          guide={guide}
-          session={session}
-          onSessionChange={setSession}
-          onOpenSource={setOpenSource}
-        />
-      )}
-
-      {session && openSource && (
-        <SourceViewer
-          sessionId={session.id}
-          passageId={openSource}
-          onClose={() => setOpenSource(null)}
-        />
       )}
     </div>
   );

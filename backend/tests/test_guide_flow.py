@@ -35,18 +35,18 @@ def test_upload_creates_a_guide_that_survives_a_restart(client, paper_pdf, fake_
 
 def test_invalid_output_gets_exactly_one_repair(client, paper_pdf, fake_model):
     responses, calls = fake_model
-    responses += [valid_guide_payload("p99-1"), valid_guide_payload()]
+    responses += [{"paper_title": "Missing everything else"}, valid_guide_payload()]
 
     session_id = upload(client, paper_pdf).json()["id"]
 
     assert client.get(f"/sessions/{session_id}").json()["status"] == "ready"
     assert len(calls) == 2
-    assert "p99-1" in calls[1][-1].content
+    assert "summary" in calls[1][-1].content
 
 
 def test_output_still_invalid_after_repair_fails_clearly(client, paper_pdf, fake_model):
     responses, calls = fake_model
-    responses += [{}, valid_guide_payload("p99-1"), valid_guide_payload()]
+    responses += [{}, {}, valid_guide_payload()]
 
     session = client.get(f"/sessions/{upload(client, paper_pdf).json()['id']}").json()
 
@@ -62,7 +62,20 @@ def test_guide_without_citations_is_accepted():
         for item in payload[section]:
             item["source_ids"] = []
     payload["glossary"][0]["origin"] = "paper"
-    assert Guide.model_validate(payload).cited_ids() == set()
+    Guide.model_validate(payload)
+
+
+def test_unknown_citations_are_dropped_without_a_repair(client, paper_pdf, fake_model):
+    responses, calls = fake_model
+    payload = valid_guide_payload()
+    payload["summary"][0]["source_ids"] = ["p1-1", "p99-1"]
+    responses.append(payload)
+
+    session = client.get(f"/sessions/{upload(client, paper_pdf).json()['id']}").json()
+
+    assert session["status"] == "ready"
+    assert len(calls) == 1
+    assert session["guide"]["summary"][0]["source_ids"] == ["p1-1"]
 
 
 def test_failed_session_can_retry(client, paper_pdf, fake_model):

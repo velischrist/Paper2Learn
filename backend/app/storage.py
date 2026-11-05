@@ -17,6 +17,7 @@ from .schemas import (
     Paper,
     Passage,
     PublicQuiz,
+    PublicVisual,
     Quiz,
     QuizAttempt,
     QuizQuestion,
@@ -92,6 +93,10 @@ SESSION_COLUMNS = {
     "chat_error": "TEXT",
     "checkpoint_id": "TEXT",  # Where the next teacher turn continues from.
 }
+
+
+# Visuals saved before code generation stored a diagram or table spec instead.
+OLD_VISUAL_HTML = "<p>This visual was made by an older version. Ask for it again.</p>"
 
 
 def data_dir() -> Path:
@@ -184,7 +189,9 @@ def _attempts(
 
 
 def _visual(row: sqlite3.Row) -> Visual:
-    return Visual(**{**json.loads(row["data"]), "message_id": row["message_id"]})
+    data = json.loads(row["data"])
+    data.setdefault("html", OLD_VISUAL_HTML)
+    return Visual(**{**data, "message_id": row["message_id"]})
 
 
 def _public_quiz(row: sqlite3.Row, attempts: dict[str, list[QuizAttempt]]) -> PublicQuiz:
@@ -193,6 +200,7 @@ def _public_quiz(row: sqlite3.Row, attempts: dict[str, list[QuizAttempt]]) -> Pu
 
 def get_session(session_id: str) -> SessionView | None:
     with connect() as db:
+        db.execute("BEGIN")  # One snapshot, so a reply can't land between the reads.
         row = _session_row(db, session_id)
         messages = db.execute(
             "SELECT id, role, content FROM messages WHERE session_id = ? ORDER BY id",
@@ -227,7 +235,7 @@ def get_session(session_id: str) -> SessionView | None:
         messages=[Message(**dict(message)) for message in messages],
         chat_status=row["chat_status"],
         chat_error=row["chat_error"],
-        visuals=[_visual(a) for a in artifacts if a["kind"] == "visual"],
+        visuals=[_visual(a).to_public() for a in artifacts if a["kind"] == "visual"],
         quizzes=[
             _public_quiz(a, attempts_by_quiz[a["id"]])
             for a in artifacts
@@ -394,14 +402,25 @@ def _artifact_row(
     ).fetchone()
 
 
-def get_public_artifact(session_id: str, artifact_id: str) -> Visual | PublicQuiz | None:
+def get_public_artifact(
+    session_id: str, artifact_id: str
+) -> PublicVisual | PublicQuiz | None:
     with connect() as db:
         row = _artifact_row(db, session_id, artifact_id)
         if row is None:
             return None
         if row["kind"] == "visual":
-            return _visual(row)
+            return _visual(row).to_public()
         return _public_quiz(row, _attempts(db, session_id, artifact_id))
+
+
+def get_visual(session_id: str, visual_id: str) -> Visual | None:
+    """The visual with its code."""
+    with connect() as db:
+        row = _artifact_row(db, session_id, visual_id)
+    if row is None or row["kind"] != "visual":
+        return None
+    return _visual(row)
 
 
 def get_quiz(session_id: str, quiz_id: str) -> Quiz | None:

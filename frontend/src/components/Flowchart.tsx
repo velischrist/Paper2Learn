@@ -7,6 +7,7 @@ const NODE_H = 84;
 const COLUMN_GAP = 28;
 const ROW_GAP = 62;
 const MARGIN = 12;
+const PADDING = 2;
 const LANE_OFFSET = 24;
 const LABEL_GAP = 6;
 const LABEL_CHAR_WIDTH = 6.5;
@@ -29,27 +30,6 @@ function wrap(text: string): string[] {
   return lines;
 }
 
-/**
- * Edges that close a loop. Removing them leaves a graph that can be drawn downward.
- * Nodes are visited in their given order, which is the order of the steps.
- */
-function loopEdges(nodes: FlowNode[], edges: ArgumentEdge[]) {
-  const state = new Map<string, "active" | "done">();
-  const loops = new Set<ArgumentEdge>();
-  const visit = (id: string) => {
-    state.set(id, "active");
-    for (const edge of edges.filter((candidate) => candidate.source === id)) {
-      const seen = state.get(edge.target);
-      if (seen === "active") loops.add(edge);
-      else if (!seen) visit(edge.target);
-    }
-    state.set(id, "done");
-  };
-
-  for (const node of nodes) if (!state.has(node.id)) visit(node.id);
-  return loops;
-}
-
 /** Each node's row is the longest path reaching it, so forward edges point down. */
 function rowsOf(nodes: FlowNode[], edges: ArgumentEdge[]) {
   const row = new Map(nodes.map((node) => [node.id, 0]));
@@ -61,19 +41,17 @@ function rowsOf(nodes: FlowNode[], edges: ArgumentEdge[]) {
   return row;
 }
 
+function skipsRows(rows: Map<string, number>, edge: ArgumentEdge) {
+  return rows.get(edge.target)! - rows.get(edge.source)! > 1;
+}
+
 function layout(nodes: FlowNode[], edges: ArgumentEdge[]) {
-  const loops = loopEdges(nodes, edges);
-  const rows = rowsOf(
-    nodes,
-    edges.filter((edge) => !loops.has(edge)),
-  );
+  const rows = rowsOf(nodes, edges);
   const rowCount = Math.max(...rows.values()) + 1;
   const grouped = Array.from({ length: rowCount }, (_, row) =>
     nodes.filter((node) => rows.get(node.id) === row),
   );
-  const laneEdges = edges.filter(
-    (edge) => rows.get(edge.target)! - rows.get(edge.source)! !== 1,
-  );
+  const laneEdges = edges.filter((edge) => skipsRows(rows, edge));
   const skipCount = laneEdges.length;
   // Room for the outermost lane and the longest label beside it.
   const sideLane =
@@ -81,13 +59,11 @@ function layout(nodes: FlowNode[], edges: ArgumentEdge[]) {
     Math.floor(Math.max(skipCount - 1, 0) / 2) * LANE_SPACING +
     LABEL_GAP +
     Math.max(0, ...laneEdges.map((edge) => edge.label.length)) * LABEL_CHAR_WIDTH;
-  // A loop runs above its first row and below its last, so leave room there.
-  const padding = loops.size > 0 ? GAP_TRACK + 6 : 2;
   const columns = Math.max(...grouped.map((group) => group.length));
   const contentWidth = columns * NODE_W + (columns - 1) * COLUMN_GAP;
   const contentLeft = skipCount > 1 ? sideLane : MARGIN;
   const width = contentLeft + contentWidth + (skipCount > 0 ? sideLane : MARGIN);
-  const height = rowCount * NODE_H + (rowCount - 1) * ROW_GAP + 2 * padding;
+  const height = rowCount * NODE_H + (rowCount - 1) * ROW_GAP + 2 * PADDING;
 
   const positions = new Map<string, { x: number; y: number }>();
   grouped.forEach((group, row) => {
@@ -95,7 +71,7 @@ function layout(nodes: FlowNode[], edges: ArgumentEdge[]) {
     group.forEach((node, index) => {
       positions.set(node.id, {
         x: contentLeft + (contentWidth - groupWidth) / 2 + index * (NODE_W + COLUMN_GAP),
-        y: padding + row * (NODE_H + ROW_GAP),
+        y: PADDING + row * (NODE_H + ROW_GAP),
       });
     });
   });
@@ -120,10 +96,9 @@ export default function Flowchart({ title, nodes, edges }: Props) {
     const y1 = from.y + NODE_H;
     const y2 = to.y;
 
-    if (rows.get(edge.target)! - rows.get(edge.source)! !== 1) {
+    if (skipsRows(rows, edge)) {
       // Run through the gaps between rows and along a side lane, so that this edge
       // can never cross a box. Lanes alternate sides, starting on the right.
-      // Skipping edges go down the lane; edges that close a loop go up it.
       const side = skipIndex % 2 === 0 ? 1 : -1;
       const step = LANE_OFFSET + Math.floor(skipIndex / 2) * LANE_SPACING;
       const lane = side > 0 ? contentLeft + contentWidth + step : contentLeft - step;
@@ -136,7 +111,6 @@ export default function Flowchart({ title, nodes, edges }: Props) {
       const top = y1 + GAP_TRACK;
       const bottom = y2 - GAP_TRACK;
       const r = CORNER;
-      const vertical = bottom > top ? 1 : -1;
       return {
         index,
         edge,
@@ -144,8 +118,8 @@ export default function Flowchart({ title, nodes, edges }: Props) {
           `M ${startX} ${y1} V ${top - r}`,
           `Q ${startX} ${top} ${startX + side * r} ${top}`,
           `H ${lane - side * r}`,
-          `Q ${lane} ${top} ${lane} ${top + vertical * r}`,
-          `V ${bottom - vertical * r}`,
+          `Q ${lane} ${top} ${lane} ${top + r}`,
+          `V ${bottom - r}`,
           `Q ${lane} ${bottom} ${lane - side * r} ${bottom}`,
           `H ${endX + side * r}`,
           `Q ${endX} ${bottom} ${endX} ${bottom + r}`,

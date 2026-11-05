@@ -1,5 +1,7 @@
 # Paper2Learn — MVP design summary
 
+> **Update, November 4, 2026:** The MVP is built. Since this summary was written, chat became the main interface, with the guide, PDF, visuals, and quizzes as switchable artifacts. Visuals are now code written by a specialist model and run in a sandbox, replacing the diagram and comparison specifications. Citations are optional. See `PROJECT_GOALS.md` and the README. Text below that conflicts with this note is out of date.
+
 Updated November 4, 2026. The user has requested a small, understandable MVP that can be iterated on quickly. `MVP_IMPLEMENTATION_PLAN.md` is the current coding-agent handoff and supersedes the earlier detailed proposal.
 
 ## Learning experience
