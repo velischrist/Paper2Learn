@@ -5,8 +5,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 
-from . import generation, ingestion, models, storage, teacher
+from . import generation, ingestion, metrics, models, storage, teacher
 from .schemas import (
+    Feedback,
     MessageRequest,
     Passage,
     PublicQuiz,
@@ -33,7 +34,8 @@ def prepare_guide(session_id: str) -> None:
     try:
         session = storage.get_session(session_id)
         paper = storage.get_paper(session_id)
-        guide = generation.generate_guide(paper, session.background, session.mock)
+        with metrics.record(session_id, "guide", session.mock):
+            guide = generation.generate_guide(paper, session.background, session.mock)
         storage.save_guide(session_id, guide)
     except Exception as exc:
         logger.exception("Guide generation failed for session %s", session_id)
@@ -43,12 +45,15 @@ def prepare_guide(session_id: str) -> None:
 def answer_message(session_id: str) -> None:
     """Background task. Every outcome leaves the chat idle or failed."""
     try:
-        reply, checkpoint_id = teacher.run_turn(
-            storage.get_session(session_id),
-            storage.get_paper(session_id),
-            storage.last_user_message(session_id),
-            storage.get_checkpoint_id(session_id),
-        )
+        session = storage.get_session(session_id)
+        mock = session.mock or models.mock_enabled()
+        with metrics.record(session_id, "teacher_turn", mock):
+            reply, checkpoint_id = teacher.run_turn(
+                session,
+                storage.get_paper(session_id),
+                storage.last_user_message(session_id),
+                storage.get_checkpoint_id(session_id),
+            )
         storage.save_reply(session_id, reply, checkpoint_id)
     except Exception as exc:
         logger.exception("Teacher failed for session %s", session_id)
@@ -163,6 +168,13 @@ def answer_quiz(session_id: str, quiz_id: str, answer: QuizAnswerRequest) -> Pub
     if not recorded:
         raise HTTPException(409, "This question is already finished.")
     return storage.get_public_artifact(session_id, quiz_id)
+
+
+@app.post("/sessions/{session_id}/feedback")
+def save_feedback(session_id: str, feedback: Feedback) -> SessionView:
+    require_session(session_id)
+    storage.save_feedback(session_id, feedback)
+    return require_session(session_id)
 
 
 @app.get("/sessions/{session_id}/sources/{passage_id}")

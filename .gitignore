@@ -23,3 +23,7 @@ dist/
 .vscode/
 .idea/
 *.log
+
+# Playwright
+test-results/
+playwright-report/

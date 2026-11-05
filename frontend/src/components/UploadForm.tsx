@@ -63,6 +63,11 @@ export default function UploadForm({ onCreated }: { onCreated: (s: Session) => v
           {uploading ? "Uploading…" : "Create my guide"}
         </button>
       </form>
+      <p className="hint privacy">
+        Your paper, background, and messages are sent to OpenRouter and its model providers to
+        generate content. They are also saved on the computer running this app, along with your
+        quiz answers and any feedback.
+      </p>
     </main>
   );
 }

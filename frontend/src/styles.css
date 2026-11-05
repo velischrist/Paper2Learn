@@ -154,6 +154,16 @@ form .primary { margin-top: 1.4rem; }
   border: none;
 }
 
+.privacy { margin-top: 1.5rem; }
+.feedback { padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.feedback fieldset { margin: 0.8rem 0 0; padding: 0; border: none; }
+.feedback legend { padding: 0; font-weight: 600; }
+.feedback .scale { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.3rem; }
+.feedback .scale label { display: inline-flex; gap: 0.25rem; margin: 0; font-weight: 400; }
+.feedback .scale-end { font-size: 0.85rem; color: var(--muted); }
+.feedback .actions { justify-content: flex-start; align-items: center; margin-top: 0.8rem; }
+.feedback .actions p { margin: 0; }
+
 .visual {
   scroll-margin-top: 5rem;
   margin-bottom: 1.25rem;
@@ -286,7 +296,7 @@ form .primary { margin-top: 1.4rem; }
 
 @media (max-width: 860px) {
   .workspace { grid-template-columns: minmax(0, 1fr); padding: 1rem 1rem 2rem; }
-  .teacher { position: static; height: 34rem; }
+  .teacher { position: static; height: 85vh; }
   .app-header { padding: 0.6rem 1rem; }
   h1 { font-size: 1.55rem; }
 }

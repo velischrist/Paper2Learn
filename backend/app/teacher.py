@@ -15,7 +15,7 @@ from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.errors import GraphRecursionError
 
-from . import generation, models, storage
+from . import generation, metrics, models, storage
 from .generation import GenerationError
 from .schemas import Paper, Passage, SessionView
 
@@ -94,9 +94,10 @@ def create_visualization(runtime: ToolRuntime[TeacherContext], concept: str) -> 
     """
     context = runtime.context
     try:
-        visual = generation.generate_visual(
-            context.paper, context.session.background, concept
-        )
+        with metrics.record(context.session.id, "visual"):
+            visual = generation.generate_visual(
+                context.paper, context.session.background, concept
+            )
     except GenerationError as exc:
         return f"The visual could not be created. {exc}"
     storage.save_artifact(context.session.id, visual)
@@ -112,15 +113,35 @@ def create_quiz(runtime: ToolRuntime[TeacherContext], learning_objective: str) -
     """
     context = runtime.context
     try:
-        quiz = generation.generate_quiz(
-            context.paper, context.session.background, learning_objective
-        )
+        with metrics.record(context.session.id, "quiz"):
+            quiz = generation.generate_quiz(
+                context.paper, context.session.background, learning_objective
+            )
     except GenerationError as exc:
         return f"The quiz could not be created. {exc}"
     storage.save_artifact(context.session.id, quiz)
     prompts = " ".join(question.prompt for question in quiz.questions)
     # Questions only. Answers must stay out of the teacher's conversation.
     return f"Saved quiz {quiz.id}, titled '{quiz.title}'. Its questions: {prompts}"
+
+
+def quiz_results(session: SessionView) -> str:
+    """Describe finished questions only, so unfinished answers stay hidden."""
+    lines = []
+    for quiz in session.quizzes:
+        for question in quiz.questions:
+            if question.finished:
+                picks = ", ".join(
+                    f"'{question.options[attempt.selected]}' "
+                    f"({'right' if attempt.correct else 'wrong'})"
+                    for attempt in question.attempts
+                )
+                lines.append(
+                    f"- {question.prompt} The learner chose: {picks}. "
+                    f"Correct answer: '{question.options[question.correct_option]}'. "
+                    f"{question.explanation}"
+                )
+    return "\n".join(lines)
 
 
 @dynamic_prompt
@@ -131,12 +152,14 @@ def teacher_prompt(request: ModelRequest) -> str:
     # the teacher actually read this conversation, not from the overview.
     summary = "\n".join(f"- {point.text}" for point in guide.summary)
     steps = "\n".join(f"- {node.label}: {node.detail}" for node in guide.argument_nodes)
+    results = quiz_results(session)
     return (
         f"{PROMPT}\n"
         f"Learner's background: {session.background.strip() or 'Not provided.'}\n\n"
         f"Paper title: {guide.paper_title}\n\n"
         f"Guide summary:\n{summary}\n\n"
         f"Guide's outline of the argument:\n{steps}"
+        + (f"\n\nFinished quiz questions:\n{results}" if results else "")
     )
 
 

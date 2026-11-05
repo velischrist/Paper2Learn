@@ -11,6 +11,7 @@ from uuid import uuid4
 from .models import BACKEND_DIR
 from .schemas import (
     MAX_QUIZ_ATTEMPTS,
+    Feedback,
     Guide,
     Message,
     Paper,
@@ -66,6 +67,22 @@ CREATE TABLE IF NOT EXISTS quiz_attempts (
     correct INTEGER NOT NULL,
     request_id TEXT NOT NULL,
     UNIQUE (session_id, request_id)
+);
+CREATE TABLE IF NOT EXISTS feedback (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id),
+    clarity INTEGER,
+    enjoyment INTEGER,
+    comment TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS generations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions(id),
+    kind TEXT NOT NULL,
+    model TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    succeeded INTEGER NOT NULL,
+    input_tokens INTEGER,
+    output_tokens INTEGER
 );
 """
 
@@ -186,6 +203,10 @@ def get_session(session_id: str) -> SessionView | None:
             "ORDER BY position",
             (session_id,),
         ).fetchall()
+        feedback = db.execute(
+            "SELECT clarity, enjoyment, comment FROM feedback WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
         attempts = [
             (artifact["id"], _attempts(db, session_id, artifact["id"]))
             for artifact in artifacts
@@ -212,6 +233,7 @@ def get_session(session_id: str) -> SessionView | None:
             for a in artifacts
             if a["kind"] == "quiz"
         ],
+        feedback=Feedback(**dict(feedback)) if feedback else None,
     )
 
 
@@ -420,3 +442,108 @@ def record_answer(
             ),
         )
     return True
+
+
+def save_feedback(session_id: str, feedback: Feedback) -> None:
+    """Keep one response per session. Sending again replaces it."""
+    with connect() as db:
+        db.execute(
+            "INSERT INTO feedback (session_id, clarity, enjoyment, comment) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET "
+            "clarity = excluded.clarity, enjoyment = excluded.enjoyment, "
+            "comment = excluded.comment",
+            (session_id, feedback.clarity, feedback.enjoyment, feedback.comment),
+        )
+
+
+def add_generation(
+    session_id: str,
+    kind: str,
+    model: str,
+    seconds: float,
+    succeeded: bool,
+    input_tokens: int | None,
+    output_tokens: int | None,
+) -> None:
+    with connect() as db:
+        db.execute(
+            "INSERT INTO generations (session_id, kind, model, seconds, succeeded, "
+            "input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (session_id, kind, model, seconds, succeeded, input_tokens, output_tokens),
+        )
+
+
+def _export_attempts(db: sqlite3.Connection, session_id: str) -> list[dict]:
+    quizzes = {}
+    for row in db.execute(
+        "SELECT id, data FROM artifacts WHERE session_id = ? AND kind = 'quiz'",
+        (session_id,),
+    ):
+        quizzes[row["id"]] = Quiz.model_validate_json(row["data"])
+
+    attempts = []
+    counts: dict[tuple[str, str], int] = {}
+    for row in db.execute(
+        "SELECT quiz_id, question_id, selected, correct FROM quiz_attempts "
+        "WHERE session_id = ? ORDER BY id",
+        (session_id,),
+    ):
+        quiz = quizzes[row["quiz_id"]]
+        question = next(q for q in quiz.questions if q.id == row["question_id"])
+        key = (row["quiz_id"], row["question_id"])
+        counts[key] = counts.get(key, 0) + 1
+        attempts.append(
+            {
+                "quiz_id": row["quiz_id"],
+                "quiz_title": quiz.title,
+                "question_id": row["question_id"],
+                "question": question.prompt,
+                "attempt": counts[key],
+                "selected": question.options[row["selected"]],
+                "correct": bool(row["correct"]),
+            }
+        )
+    return attempts
+
+
+def export_sessions() -> list[dict]:
+    """Pilot data for every session. Excludes conversations, backgrounds, and PDFs."""
+    with connect() as db:
+        rows = db.execute(
+            "SELECT s.id, s.status, s.mock, s.guide, p.page_count FROM sessions s "
+            "JOIN papers p ON p.id = s.paper_id ORDER BY s.rowid"
+        ).fetchall()
+        sessions = []
+        for row in rows:
+            session_id = row["id"]
+            guide = json.loads(row["guide"]) if row["guide"] else None
+            feedback = db.execute(
+                "SELECT clarity, enjoyment, comment FROM feedback WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            learner_messages = db.execute(
+                "SELECT COUNT(*) FROM messages WHERE session_id = ? AND role = 'user'",
+                (session_id,),
+            ).fetchone()[0]
+            generations = db.execute(
+                "SELECT kind, model, seconds, succeeded, input_tokens, output_tokens "
+                "FROM generations WHERE session_id = ? ORDER BY id",
+                (session_id,),
+            ).fetchall()
+            sessions.append(
+                {
+                    "session_id": session_id,
+                    "paper_title": guide["paper_title"] if guide else None,
+                    "page_count": row["page_count"],
+                    "status": row["status"],
+                    "mock": bool(row["mock"]),
+                    "learner_messages": learner_messages,
+                    "quiz_attempts": _export_attempts(db, session_id),
+                    "feedback": dict(feedback) if feedback else None,
+                    "generations": [
+                        {**dict(g), "succeeded": bool(g["succeeded"])}
+                        for g in generations
+                    ],
+                }
+            )
+    return sessions

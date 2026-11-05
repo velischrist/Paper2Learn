@@ -280,6 +280,18 @@ class MessageRequest(BaseModel):
     )
 
 
+class Feedback(BaseModel):
+    clarity: int | None = Field(default=None, ge=1, le=5)
+    enjoyment: int | None = Field(default=None, ge=1, le=5)
+    comment: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def says_something(self) -> "Feedback":
+        if self.clarity is None and self.enjoyment is None and not self.comment.strip():
+            raise ValueError("Give a rating or a comment.")
+        return self
+
+
 class SessionView(BaseModel):
     """What the browser may see about a session."""
 
@@ -296,3 +308,4 @@ class SessionView(BaseModel):
     chat_error: str | None
     visuals: list[Visual]
     quizzes: list[PublicQuiz]
+    feedback: Feedback | None

@@ -52,6 +52,12 @@ export type Quiz = {
   questions: QuizQuestion[];
 };
 
+export type Feedback = {
+  clarity: number | null;
+  enjoyment: number | null;
+  comment: string;
+};
+
 export type Message = { id: number; role: "user" | "teacher"; content: string };
 
 export type Session = {
@@ -68,6 +74,7 @@ export type Session = {
   chat_error: string | null;
   visuals: Visual[];
   quizzes: Quiz[];
+  feedback: Feedback | null;
 };
 
 export type Passage = { id: string; page: number; text: string };
@@ -117,6 +124,13 @@ export const answerQuiz = (
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question_id: questionId, selected, request_id: requestId }),
+  });
+
+export const sendFeedback = (sessionId: string, feedback: Feedback) =>
+  request<Session>(`/sessions/${sessionId}/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(feedback),
   });
 
 export const getSource = (sessionId: string, passageId: string) =>

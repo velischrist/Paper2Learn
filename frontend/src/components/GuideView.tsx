@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Guide, Session } from "../api";
+import FeedbackForm from "./FeedbackForm";
 import Flowchart from "./Flowchart";
 import SourceLinks from "./SourceLinks";
 import TeacherChat from "./TeacherChat";
@@ -89,6 +90,8 @@ export default function GuideView({ guide, session, onSessionChange, onOpenSourc
             ))}
           </ul>
         </section>
+
+        <FeedbackForm session={session} onSessionChange={onSessionChange} />
       </main>
 
       <TeacherChat
