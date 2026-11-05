@@ -1,0 +1,75 @@
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+
+from app import main, models
+
+
+def make_pdf(pages: list[str]) -> bytes:
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=letter)
+    for text in pages:
+        y = 720
+        for line in text.split("\n"):
+            pdf.drawString(72, y, line)
+            y -= 14
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+SENTENCE = "Sparse attention reduces memory use on long documents in every test we ran."
+
+
+@pytest.fixture
+def paper_pdf() -> bytes:
+    return make_pdf([f"{SENTENCE}\nPage {n} has more evidence." for n in range(1, 4)])
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAPER2LEARN_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("PAPER2LEARN_MOCK_LLM", "false")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OPENROUTER_MODEL", "test/model")
+    with TestClient(main.app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    """Replace the model with queued responses. Exceptions in the queue are raised."""
+    responses: list = []
+    calls: list = []
+
+    def structured_call(schema, messages):
+        calls.append(messages)
+        response = responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    monkeypatch.setattr(models, "structured_call", structured_call)
+    return responses, calls
+
+
+def valid_guide_payload(source_id: str = "p1-1") -> dict:
+    return {
+        "paper_title": "A Paper",
+        "summary": [{"text": f"Point {i}", "source_ids": [source_id]} for i in range(3)],
+        "glossary": [
+            {"term": f"Term {i}", "definition": "D", "origin": "background"} for i in range(5)
+        ],
+        "argument_nodes": [
+            {"id": f"n{i}", "label": f"Step {i}", "detail": "D", "source_ids": [source_id]}
+            for i in range(4)
+        ],
+        "argument_edges": [
+            {"source": f"n{i}", "target": f"n{i + 1}", "label": "leads to"} for i in range(3)
+        ],
+        "learning_objectives": ["One", "Two"],
+        "limitations": [{"text": "Small study", "source_ids": [source_id]}],
+    }
