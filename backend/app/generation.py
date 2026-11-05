@@ -1,78 +1,135 @@
 """Fixed workflow for the base guide: one model call, validation, one repair."""
 
 import logging
+import random
 from pathlib import Path
+from typing import TypeVar
+from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from . import models
 from .schemas import (
     ArgumentEdge,
     ArgumentNode,
+    ComparisonRow,
+    ComparisonSpec,
     GlossaryTerm,
     Guide,
     Limitation,
     Paper,
+    Quiz,
+    QuizDraft,
+    QuizQuestion,
+    QuizQuestionDraft,
     SummaryPoint,
+    Visual,
+    VisualDraft,
 )
 
 logger = logging.getLogger(__name__)
 PROMPTS_DIR = Path(__file__).parent / "prompts"
+Output = TypeVar("Output", bound=BaseModel)
 
 
 class GenerationError(Exception):
     """Generation failed. The message is written for the learner."""
 
 
-def find_guide_problems(payload: dict, paper: Paper) -> tuple[Guide | None, str | None]:
-    """Return a usable guide, or a description the model can use to repair it."""
+def check_output(
+    schema: type[Output], payload: dict, paper: Paper
+) -> tuple[Output | None, str | None]:
+    """Return usable output, or a description the model can use to repair it."""
     try:
-        guide = Guide.model_validate(payload)
+        output = schema.model_validate(payload)
     except ValidationError as exc:
         details = [
-            f"{'.'.join(str(part) for part in error['loc']) or 'guide'}: {error['msg']}"
+            f"{'.'.join(str(part) for part in error['loc']) or 'output'}: {error['msg']}"
             for error in exc.errors()
         ]
         return None, "\n".join(details)
 
     known_ids = {passage.id for passage in paper.passages}
-    unknown_ids = sorted(guide.source_ids() - known_ids)
+    unknown_ids = sorted(output.cited_ids() - known_ids)
     if unknown_ids:
         return None, f"These source IDs are not in the paper: {', '.join(unknown_ids)}"
-    return guide, None
+    return output, None
+
+
+def generate(
+    schema: type[Output], prompt_file: str, request: str, paper: Paper, background: str
+) -> Output:
+    """One specialist model call, validation, and at most one repair."""
+    passages = "\n\n".join(f"[{p.id}] (page {p.page}) {p.text}" for p in paper.passages)
+    reader = background.strip() or "Not provided."
+    messages = [
+        SystemMessage((PROMPTS_DIR / prompt_file).read_text()),
+        HumanMessage(
+            f"{request}Reader's background: {reader}\n\nPaper passages:\n\n{passages}"
+        ),
+    ]
+
+    payload = models.structured_call(schema, messages)
+    output, problems = check_output(schema, payload, paper)
+    if output:
+        return output
+
+    logger.warning("%s failed validation; repairing once: %s", schema.__name__, problems)
+    messages += [
+        AIMessage(f"Previous output: {payload}"),
+        HumanMessage(f"That output is invalid. Fix these problems:\n{problems}"),
+    ]
+    output, problems = check_output(
+        schema, models.structured_call(schema, messages), paper
+    )
+    if output:
+        return output
+
+    logger.error("%s repair failed: %s", schema.__name__, problems)
+    raise GenerationError(
+        "The model did not produce valid output, even after one repair attempt. "
+        "Retry, or try a different OPENROUTER_MODEL."
+    )
 
 
 def generate_guide(paper: Paper, background: str, mock: bool) -> Guide:
     if mock:
         return mock_guide(paper)
+    return generate(Guide, "guide.md", "", paper, background)
 
-    passages = "\n\n".join(f"[{p.id}] (page {p.page}) {p.text}" for p in paper.passages)
-    reader = background.strip() or "Not provided."
-    messages = [
-        SystemMessage((PROMPTS_DIR / "guide.md").read_text()),
-        HumanMessage(f"Reader's background: {reader}\n\nPaper passages:\n\n{passages}"),
-    ]
 
-    payload = models.structured_call(Guide, messages)
-    guide, problems = find_guide_problems(payload, paper)
-    if guide:
-        return guide
-
-    logger.warning("Guide failed validation; repairing once: %s", problems)
-    messages += [
-        AIMessage(f"Previous output: {payload}"),
-        HumanMessage(f"That guide is invalid. Fix these problems:\n{problems}"),
-    ]
-    guide, problems = find_guide_problems(models.structured_call(Guide, messages), paper)
-    if guide:
-        return guide
-
-    logger.error("Guide repair failed: %s", problems)
-    raise GenerationError(
-        "The model did not produce a valid guide, even after one repair attempt. "
-        "Retry, or try a different OPENROUTER_MODEL."
+def generate_visual(paper: Paper, background: str, concept: str) -> Visual:
+    draft = generate(
+        VisualDraft, "visualization.md", f"Concept to show: {concept}\n\n", paper, background
     )
+    return Visual(**draft.model_dump(), id=f"v{uuid4().hex}")
+
+
+def generate_quiz(paper: Paper, background: str, objective: str) -> Quiz:
+    draft = generate(
+        QuizDraft, "quiz.md", f"Learning objective: {objective}\n\n", paper, background
+    )
+    return build_quiz(draft)
+
+
+def build_quiz(draft: QuizDraft) -> Quiz:
+    """Give questions IDs and shuffle options, since models favor some positions."""
+    questions = []
+    for number, question in enumerate(draft.questions, start=1):
+        correct_text = question.options[question.correct_option]
+        options = random.sample(question.options, len(question.options))
+        questions.append(
+            QuizQuestion(
+                **{
+                    **question.model_dump(),
+                    "options": options,
+                    "correct_option": options.index(correct_text),
+                },
+                id=f"q{number}",
+            )
+        )
+    return Quiz(id=f"z{uuid4().hex}", title=draft.title, questions=questions)
 
 
 def describe_failure(exc: Exception) -> str:
@@ -82,7 +139,7 @@ def describe_failure(exc: Exception) -> str:
     status = getattr(exc, "status_code", None)
     messages = {
         400: "OpenRouter rejected the request. Check that OPENROUTER_MODEL supports "
-        "structured outputs.",
+        "structured outputs and tool calling.",
         401: "OpenRouter rejected the API key. Check OPENROUTER_API_KEY.",
         402: "The OpenRouter account has too few credits for this request.",
         404: "OpenRouter could not use this model. Check OPENROUTER_MODEL.",
@@ -146,4 +203,39 @@ def mock_guide(paper: Paper) -> Guide:
         ],
         learning_objectives=["[MOCK] Objective one.", "[MOCK] Objective two."],
         limitations=[Limitation(text="[MOCK] Placeholder limitation.", source_ids=cite(5))],
+    )
+
+
+def mock_visual() -> Visual:
+    """Fake visual for development."""
+    return Visual(
+        id=f"v{uuid4().hex}",
+        title="[MOCK] Comparison",
+        caption="[MOCK] Placeholder caption; no model read this paper.",
+        spec=ComparisonSpec(
+            kind="comparison",
+            columns=["Mock A", "Mock B"],
+            rows=[
+                ComparisonRow(label="Speed", values=["Fast", "Slow"]),
+                ComparisonRow(label="Cost", values=["High", "Low"]),
+            ],
+        ),
+    )
+
+
+def mock_quiz() -> Quiz:
+    """Fake quiz for development. The correct option always reads 'Right'."""
+    return build_quiz(
+        QuizDraft(
+            title="[MOCK] Practice quiz",
+            questions=[
+                QuizQuestionDraft(
+                    prompt=f"[MOCK] Question {number}?",
+                    options=["Right", "Wrong A", "Wrong B", "Wrong C"],
+                    correct_option=0,
+                    explanation="[MOCK] Placeholder explanation.",
+                )
+                for number in range(1, 4)
+            ],
+        )
     )

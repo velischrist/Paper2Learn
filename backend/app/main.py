@@ -5,8 +5,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 
-from . import generation, ingestion, models, storage
-from .schemas import Passage, SessionView
+from . import generation, ingestion, models, storage, teacher
+from .schemas import (
+    MessageRequest,
+    Passage,
+    PublicQuiz,
+    QuizAnswerRequest,
+    SessionView,
+    Visual,
+)
 
 logger = logging.getLogger(__name__)
 MAX_BACKGROUND_CHARS = 1000
@@ -31,6 +38,21 @@ def prepare_guide(session_id: str) -> None:
     except Exception as exc:
         logger.exception("Guide generation failed for session %s", session_id)
         storage.fail_session(session_id, generation.describe_failure(exc))
+
+
+def answer_message(session_id: str) -> None:
+    """Background task. Every outcome leaves the chat idle or failed."""
+    try:
+        reply, checkpoint_id = teacher.run_turn(
+            storage.get_session(session_id),
+            storage.get_paper(session_id),
+            storage.last_user_message(session_id),
+            storage.get_checkpoint_id(session_id),
+        )
+        storage.save_reply(session_id, reply, checkpoint_id)
+    except Exception as exc:
+        logger.exception("Teacher failed for session %s", session_id)
+        storage.fail_chat(session_id, generation.describe_failure(exc))
 
 
 def require_session(session_id: str) -> SessionView:
@@ -84,6 +106,63 @@ def retry_session(session_id: str, tasks: BackgroundTasks) -> SessionView:
         raise HTTPException(409, "This session is not waiting for a retry.")
     tasks.add_task(prepare_guide, session_id)
     return require_session(session_id)
+
+
+@app.post("/sessions/{session_id}/messages", status_code=202)
+def send_message(
+    session_id: str, request: MessageRequest, tasks: BackgroundTasks
+) -> SessionView:
+    session = require_session(session_id)
+    content = request.content.strip()
+    if not content:
+        raise HTTPException(422, "Write a message first.")
+    if session.status != "ready":
+        raise HTTPException(409, "The guide isn't ready yet.")
+    require_model_config()
+
+    outcome = storage.add_user_message(session_id, request.request_id, content)
+    if outcome == "busy":
+        raise HTTPException(409, "The teacher is still answering.")
+    if outcome == "added":
+        tasks.add_task(answer_message, session_id)
+    return require_session(session_id)
+
+
+@app.post("/sessions/{session_id}/messages/retry", status_code=202)
+def retry_message(session_id: str, tasks: BackgroundTasks) -> SessionView:
+    require_session(session_id)
+    require_model_config()
+    if not storage.restart_chat(session_id):
+        raise HTTPException(409, "There is no failed message to retry.")
+    tasks.add_task(answer_message, session_id)
+    return require_session(session_id)
+
+
+@app.get("/sessions/{session_id}/artifacts/{artifact_id}")
+def get_artifact(session_id: str, artifact_id: str) -> Visual | PublicQuiz:
+    artifact = storage.get_public_artifact(session_id, artifact_id)
+    if artifact is None:
+        raise HTTPException(404, "Artifact not found.")
+    return artifact
+
+
+@app.post("/sessions/{session_id}/quizzes/{quiz_id}/answers")
+def answer_quiz(session_id: str, quiz_id: str, answer: QuizAnswerRequest) -> PublicQuiz:
+    quiz = storage.get_quiz(session_id, quiz_id)
+    if quiz is None:
+        raise HTTPException(404, "Quiz not found.")
+    question = next((q for q in quiz.questions if q.id == answer.question_id), None)
+    if question is None:
+        raise HTTPException(404, "Question not found.")
+    if answer.selected >= len(question.options):
+        raise HTTPException(422, "That option doesn't exist.")
+
+    recorded = storage.record_answer(
+        session_id, quiz_id, question, answer.selected, answer.request_id
+    )
+    if not recorded:
+        raise HTTPException(409, "This question is already finished.")
+    return storage.get_public_artifact(session_id, quiz_id)
 
 
 @app.get("/sessions/{session_id}/sources/{passage_id}")

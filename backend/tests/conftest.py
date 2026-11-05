@@ -2,6 +2,9 @@ import io
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
@@ -54,6 +57,44 @@ def fake_model(monkeypatch):
 
     monkeypatch.setattr(models, "structured_call", structured_call)
     return responses, calls
+
+
+class ScriptedChatModel(BaseChatModel):
+    """Plays back queued AIMessages and records what it was sent."""
+
+    script: list = []
+    seen: list = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "scripted"
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        self.seen.append(list(messages))
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return ChatResult(generations=[ChatGeneration(message=step)])
+
+
+@pytest.fixture
+def teacher_model(monkeypatch):
+    model = ScriptedChatModel(script=[], seen=[])
+    monkeypatch.setattr(models, "get_chat_model", lambda: model)
+    return model
+
+
+def tool_call(query: str = "", passage_ids: list | None = None) -> AIMessage:
+    return named_tool_call(
+        "read_paper_sections", {"query": query, "passage_ids": passage_ids}
+    )
+
+
+def named_tool_call(name: str, args: dict) -> AIMessage:
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": "call_1"}])
 
 
 def valid_guide_payload(source_id: str = "p1-1") -> dict:

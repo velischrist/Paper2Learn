@@ -56,6 +56,15 @@ def test_output_still_invalid_after_repair_fails_clearly(client, paper_pdf, fake
     assert len(calls) == 2
 
 
+def test_guide_without_citations_is_accepted():
+    payload = valid_guide_payload()
+    for section in ("summary", "argument_nodes", "limitations"):
+        for item in payload[section]:
+            item["source_ids"] = []
+    payload["glossary"][0]["origin"] = "paper"
+    assert Guide.model_validate(payload).cited_ids() == set()
+
+
 def test_failed_session_can_retry(client, paper_pdf, fake_model):
     responses, _ = fake_model
     error = RuntimeError("secret upstream detail")
@@ -169,8 +178,6 @@ def test_model_replies_are_parsed_without_raising(text, expected):
         lambda g: g["argument_nodes"].append(
             {"id": "n8", "label": "Alone", "detail": "D", "source_ids": ["p1-1"]}
         ),
-        lambda g: g["glossary"][0].update(origin="paper"),
-        lambda g: g["summary"][0].update(source_ids=[]),
         lambda g: g.update(glossary=g["glossary"][:4]),
     ],
     ids=[
@@ -179,8 +186,6 @@ def test_model_replies_are_parsed_without_raising(text, expected):
         "repeated-edge",
         "repeated-node",
         "unconnected-node",
-        "uncited-paper-term",
-        "uncited-summary",
         "too-few-terms",
     ],
 )

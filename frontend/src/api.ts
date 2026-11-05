@@ -18,6 +18,42 @@ export type Guide = {
   limitations: (Sourced & { text: string })[];
 };
 
+export type DiagramSpec = {
+  kind: "diagram";
+  nodes: { id: string; label: string; detail: string }[];
+  edges: ArgumentEdge[];
+};
+export type ComparisonSpec = {
+  kind: "comparison";
+  columns: string[];
+  rows: { label: string; values: string[] }[];
+};
+export type Visual = Sourced & {
+  id: string;
+  message_id: number | null;
+  title: string;
+  caption: string;
+  spec: DiagramSpec | ComparisonSpec;
+};
+
+export type QuizQuestion = Sourced & {
+  id: string;
+  prompt: string;
+  options: string[];
+  attempts: { selected: number; correct: boolean }[];
+  finished: boolean;
+  correct_option: number | null;
+  explanation: string | null;
+};
+export type Quiz = {
+  id: string;
+  title: string;
+  message_id: number | null;
+  questions: QuizQuestion[];
+};
+
+export type Message = { id: number; role: "user" | "teacher"; content: string };
+
 export type Session = {
   id: string;
   status: "preparing" | "ready" | "failed" | "interrupted";
@@ -27,6 +63,11 @@ export type Session = {
   page_count: number;
   background: string;
   guide: Guide | null;
+  messages: Message[];
+  chat_status: "idle" | "thinking" | "failed" | "interrupted";
+  chat_error: string | null;
+  visuals: Visual[];
+  quizzes: Quiz[];
 };
 
 export type Passage = { id: string; page: number; text: string };
@@ -54,6 +95,29 @@ export const getSession = (id: string) => request<Session>(`/sessions/${id}`);
 
 export const retrySession = (id: string) =>
   request<Session>(`/sessions/${id}/retry`, { method: "POST" });
+
+export const sendMessage = (id: string, content: string, requestId: string) =>
+  request<Session>(`/sessions/${id}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, request_id: requestId }),
+  });
+
+export const retryMessage = (id: string) =>
+  request<Session>(`/sessions/${id}/messages/retry`, { method: "POST" });
+
+export const answerQuiz = (
+  sessionId: string,
+  quizId: string,
+  questionId: string,
+  selected: number,
+  requestId: string,
+) =>
+  request<Quiz>(`/sessions/${sessionId}/quizzes/${quizId}/answers`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question_id: questionId, selected, request_id: requestId }),
+  });
 
 export const getSource = (sessionId: string, passageId: string) =>
   request<Passage>(`/sessions/${sessionId}/sources/${passageId}`);

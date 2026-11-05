@@ -5,10 +5,23 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from .models import BACKEND_DIR
-from .schemas import Guide, Paper, Passage, SessionView
+from .schemas import (
+    MAX_QUIZ_ATTEMPTS,
+    Guide,
+    Message,
+    Paper,
+    Passage,
+    PublicQuiz,
+    Quiz,
+    QuizAttempt,
+    QuizQuestion,
+    SessionView,
+    Visual,
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS papers (
@@ -27,11 +40,49 @@ CREATE TABLE IF NOT EXISTS sessions (
     mock INTEGER NOT NULL,
     guide TEXT
 );
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions(id),
+    request_id TEXT,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    UNIQUE (session_id, request_id)
+);
+-- An artifact stays hidden until its turn succeeds and sets message_id.
+CREATE TABLE IF NOT EXISTS artifacts (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    session_id TEXT NOT NULL REFERENCES sessions(id),
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL,
+    message_id INTEGER REFERENCES messages(id)
+);
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions(id),
+    quiz_id TEXT NOT NULL REFERENCES artifacts(id),
+    question_id TEXT NOT NULL,
+    selected INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    request_id TEXT NOT NULL,
+    UNIQUE (session_id, request_id)
+);
 """
+
+# Columns added after milestone 1. Databases created earlier gain them on startup.
+SESSION_COLUMNS = {
+    "chat_status": "TEXT NOT NULL DEFAULT 'idle'",
+    "chat_error": "TEXT",
+    "checkpoint_id": "TEXT",  # Where the next teacher turn continues from.
+}
 
 
 def data_dir() -> Path:
     return Path(os.getenv("PAPER2LEARN_DATA_DIR") or BACKEND_DIR / "data")
+
+
+def checkpoints_path() -> Path:
+    return data_dir() / "checkpoints.sqlite3"
 
 
 @contextmanager
@@ -50,10 +101,19 @@ def init() -> None:
     (data_dir() / "uploads").mkdir(parents=True, exist_ok=True)
     with connect() as db:
         db.executescript(SCHEMA)
+        existing = {row["name"] for row in db.execute("PRAGMA table_info(sessions)")}
+        for name, definition in SESSION_COLUMNS.items():
+            if name not in existing:
+                db.execute(f"ALTER TABLE sessions ADD COLUMN {name} {definition}")
         db.execute(
             "UPDATE sessions SET status = 'interrupted', "
             "error = 'The server restarted before this guide finished.' "
             "WHERE status = 'preparing'"
+        )
+        db.execute(
+            "UPDATE sessions SET chat_status = 'interrupted', "
+            "chat_error = 'The server restarted before the teacher answered.' "
+            "WHERE chat_status = 'thinking'"
         )
 
 
@@ -90,11 +150,50 @@ def _session_row(db: sqlite3.Connection, session_id: str) -> sqlite3.Row | None:
     ).fetchone()
 
 
+def _attempts(
+    db: sqlite3.Connection, session_id: str, quiz_id: str
+) -> dict[str, list[QuizAttempt]]:
+    rows = db.execute(
+        "SELECT question_id, selected, correct FROM quiz_attempts "
+        "WHERE session_id = ? AND quiz_id = ? ORDER BY id",
+        (session_id, quiz_id),
+    ).fetchall()
+    attempts: dict[str, list[QuizAttempt]] = {}
+    for row in rows:
+        attempts.setdefault(row["question_id"], []).append(
+            QuizAttempt(selected=row["selected"], correct=bool(row["correct"]))
+        )
+    return attempts
+
+
+def _visual(row: sqlite3.Row) -> Visual:
+    return Visual(**{**json.loads(row["data"]), "message_id": row["message_id"]})
+
+
+def _public_quiz(row: sqlite3.Row, attempts: dict[str, list[QuizAttempt]]) -> PublicQuiz:
+    return Quiz.model_validate_json(row["data"]).to_public(attempts, row["message_id"])
+
+
 def get_session(session_id: str) -> SessionView | None:
     with connect() as db:
         row = _session_row(db, session_id)
+        messages = db.execute(
+            "SELECT id, role, content FROM messages WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+        artifacts = db.execute(
+            "SELECT * FROM artifacts WHERE session_id = ? AND message_id IS NOT NULL "
+            "ORDER BY position",
+            (session_id,),
+        ).fetchall()
+        attempts = [
+            (artifact["id"], _attempts(db, session_id, artifact["id"]))
+            for artifact in artifacts
+            if artifact["kind"] == "quiz"
+        ]
     if row is None:
         return None
+    attempts_by_quiz = dict(attempts)
     return SessionView(
         id=row["id"],
         status=row["status"],
@@ -104,6 +203,15 @@ def get_session(session_id: str) -> SessionView | None:
         page_count=row["page_count"],
         background=row["background"],
         guide=Guide.model_validate_json(row["guide"]) if row["guide"] else None,
+        messages=[Message(**dict(message)) for message in messages],
+        chat_status=row["chat_status"],
+        chat_error=row["chat_error"],
+        visuals=[_visual(a) for a in artifacts if a["kind"] == "visual"],
+        quizzes=[
+            _public_quiz(a, attempts_by_quiz[a["id"]])
+            for a in artifacts
+            if a["kind"] == "quiz"
+        ],
     )
 
 
@@ -148,3 +256,167 @@ def fail_session(session_id: str, error: str) -> None:
             "WHERE id = ? AND status = 'preparing'",
             (error, session_id),
         )
+
+
+def add_user_message(
+    session_id: str, request_id: str, content: str
+) -> Literal["added", "duplicate", "busy"]:
+    """Record a message and claim the teacher, as one step."""
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")  # Serializes concurrent sends for this check.
+        seen = db.execute(
+            "SELECT 1 FROM messages WHERE session_id = ? AND request_id = ?",
+            (session_id, request_id),
+        ).fetchone()
+        if seen:
+            return "duplicate"
+        claimed = db.execute(
+            "UPDATE sessions SET chat_status = 'thinking', chat_error = NULL "
+            "WHERE id = ? AND status = 'ready' AND chat_status != 'thinking'",
+            (session_id,),
+        )
+        if claimed.rowcount == 0:
+            return "busy"
+        db.execute(
+            "INSERT INTO messages (session_id, request_id, role, content) "
+            "VALUES (?, ?, 'user', ?)",
+            (session_id, request_id, content),
+        )
+    return "added"
+
+
+def restart_chat(session_id: str) -> bool:
+    """Claim a failed turn for a retry. Only one caller can win."""
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE sessions SET chat_status = 'thinking', chat_error = NULL "
+            "WHERE id = ? AND chat_status IN ('failed', 'interrupted')",
+            (session_id,),
+        )
+    return cursor.rowcount == 1
+
+
+def last_user_message(session_id: str) -> str:
+    with connect() as db:
+        row = db.execute(
+            "SELECT content FROM messages WHERE session_id = ? AND role = 'user' "
+            "ORDER BY id DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+    return row["content"]
+
+
+def get_checkpoint_id(session_id: str) -> str | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT checkpoint_id FROM sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+    return row["checkpoint_id"]
+
+
+def save_reply(session_id: str, content: str, checkpoint_id: str | None) -> None:
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        claimed = db.execute(
+            "UPDATE sessions SET chat_status = 'idle', checkpoint_id = ? "
+            "WHERE id = ? AND chat_status = 'thinking'",
+            (checkpoint_id, session_id),
+        )
+        if claimed.rowcount == 1:
+            message = db.execute(
+                "INSERT INTO messages (session_id, role, content) "
+                "VALUES (?, 'teacher', ?)",
+                (session_id, content),
+            )
+            db.execute(
+                "UPDATE artifacts SET message_id = ? "
+                "WHERE session_id = ? AND message_id IS NULL",
+                (message.lastrowid, session_id),
+            )
+
+
+def fail_chat(session_id: str, error: str) -> None:
+    with connect() as db:
+        db.execute(
+            "UPDATE sessions SET chat_status = 'failed', chat_error = ? "
+            "WHERE id = ? AND chat_status = 'thinking'",
+            (error, session_id),
+        )
+
+
+def save_artifact(session_id: str, artifact: Visual | Quiz) -> None:
+    kind = "visual" if isinstance(artifact, Visual) else "quiz"
+    with connect() as db:
+        db.execute(
+            "INSERT INTO artifacts (id, session_id, kind, data) VALUES (?, ?, ?, ?)",
+            (artifact.id, session_id, kind, artifact.model_dump_json()),
+        )
+
+
+def clear_unattached_artifacts(session_id: str) -> None:
+    """Drop artifacts left by a failed turn, so a retry doesn't double them."""
+    with connect() as db:
+        db.execute(
+            "DELETE FROM artifacts WHERE session_id = ? AND message_id IS NULL",
+            (session_id,),
+        )
+
+
+def _artifact_row(
+    db: sqlite3.Connection, session_id: str, artifact_id: str
+) -> sqlite3.Row | None:
+    return db.execute(
+        "SELECT * FROM artifacts WHERE id = ? AND session_id = ? "
+        "AND message_id IS NOT NULL",
+        (artifact_id, session_id),
+    ).fetchone()
+
+
+def get_public_artifact(session_id: str, artifact_id: str) -> Visual | PublicQuiz | None:
+    with connect() as db:
+        row = _artifact_row(db, session_id, artifact_id)
+        if row is None:
+            return None
+        if row["kind"] == "visual":
+            return _visual(row)
+        return _public_quiz(row, _attempts(db, session_id, artifact_id))
+
+
+def get_quiz(session_id: str, quiz_id: str) -> Quiz | None:
+    """The quiz with its answers, for grading only."""
+    with connect() as db:
+        row = _artifact_row(db, session_id, quiz_id)
+    if row is None or row["kind"] != "quiz":
+        return None
+    return Quiz.model_validate_json(row["data"])
+
+
+def record_answer(
+    session_id: str, quiz_id: str, question: QuizQuestion, selected: int, request_id: str
+) -> bool:
+    """Grade and store an answer. False means the question is already finished."""
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        seen = db.execute(
+            "SELECT 1 FROM quiz_attempts WHERE session_id = ? AND request_id = ?",
+            (session_id, request_id),
+        ).fetchone()
+        if seen:
+            return True
+        tries = _attempts(db, session_id, quiz_id).get(question.id, [])
+        if len(tries) >= MAX_QUIZ_ATTEMPTS or any(attempt.correct for attempt in tries):
+            return False
+        db.execute(
+            "INSERT INTO quiz_attempts "
+            "(session_id, quiz_id, question_id, selected, correct, request_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                quiz_id,
+                question.id,
+                selected,
+                selected == question.correct_option,
+                request_id,
+            ),
+        )
+    return True

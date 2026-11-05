@@ -1,8 +1,8 @@
 # Paper2Learn
 
-Upload a research PDF and get a plain-language summary, a glossary, and a flowchart of the paper's argument, with links back to the supporting passages. See `PROJECT_GOALS.md` and `MVP_IMPLEMENTATION_PLAN.md`.
+Upload a research PDF and get a plain-language summary, a glossary, and a flowchart of the paper's argument, with links back to the supporting passages. Then ask a teacher about the paper, request visuals, and take practice quizzes. See `PROJECT_GOALS.md` and `MVP_IMPLEMENTATION_PLAN.md`.
 
-Status: milestone 1 (upload → guide). Teacher chat, visuals, and quizzes are not built yet.
+Status: milestone 3 (visuals and quizzes). Pilot checks are next.
 
 ## Setup
 

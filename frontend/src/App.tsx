@@ -5,7 +5,7 @@ import GuideView from "./components/GuideView";
 import SourceViewer from "./components/SourceViewer";
 import UploadForm from "./components/UploadForm";
 
-const POLL_MS = 2000;
+const POLL_MS = 1000;
 
 function sessionIdFromUrl() {
   return new URLSearchParams(window.location.search).get("session");
@@ -40,7 +40,7 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Load the session, and keep polling while its guide is being prepared.
+  // Load the session, and keep polling while the guide or a reply is being prepared.
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
@@ -52,7 +52,9 @@ export default function App() {
         if (cancelled) return;
         setSession(next);
         setLoadError(null);
-        if (next.status === "preparing") timer = window.setTimeout(load, POLL_MS);
+        if (next.status === "preparing" || next.chat_status === "thinking") {
+          timer = window.setTimeout(load, POLL_MS);
+        }
       } catch (error) {
         if (cancelled) return;
         if (error instanceof NotFoundError) {
@@ -69,7 +71,7 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [sessionId, session?.status]);
+  }, [sessionId, session?.status, session?.chat_status]);
 
   const retry = async () => {
     if (!session) return;
@@ -131,7 +133,12 @@ export default function App() {
       )}
 
       {session?.status === "ready" && guide && (
-        <GuideView guide={guide} session={session} onOpenSource={setOpenSource} />
+        <GuideView
+          guide={guide}
+          session={session}
+          onSessionChange={setSession}
+          onOpenSource={setOpenSource}
+        />
       )}
 
       {session && openSource && (
