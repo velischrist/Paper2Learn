@@ -1,5 +1,11 @@
 # Paper2Learn — simple MVP implementation plan
 
+> **Reading and usage refinements:** Inline terms preview their definitions on hover/focus and navigate to fully visible glossary entries on click. Chat renders safe Markdown, code blocks, and LaTeX; guide, glossary, and quiz text also render equations. The usage badge reports confirmed cumulative charges only, with reservations in its details. Capped mode uses the shared allowance; explicitly uncapped mode shows session charges. The current $5 cap remains the default.
+
+> **Demo readiness, November 5, 2026:** Reuse the guide for a paper-specific chat introduction and a primary “Walk me through the main idea” action. Follow-up messages carry the selected visual, quiz, or explicitly selected argument step, shown in an “Asking about” label. Save canonical selection references with messages, preserve them on retries, and resolve only content belonging to that session. Keep visual code and unfinished quiz answers out of teacher context. These additions require no extra startup generation.
+
+> **Update, November 5, 2026:** The user approved the UI cleanup and $5 cumulative API testing budget described in `PROJECT_GOALS.md`. The glossary now previews on hover and pins on click; guide details are progressively disclosed; artifacts have compact title selectors and a focus view; chat suggestions move into a learning-tools menu. Budget reservations must cover every actual paid request, including repairs and teacher tool rounds. Older UI descriptions below are historical.
+
 > **Update, November 4, 2026:** All four milestones are built. These later decisions override this plan where they conflict:
 >
 > - Chat is the main interface. The guide, PDF, visuals, and quizzes are artifacts in a switchable panel, so visuals and quizzes no longer appear in a learning area or in chat.

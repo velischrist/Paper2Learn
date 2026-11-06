@@ -47,6 +47,14 @@ On November 4, 2026, after the MVP was built, the user made these decisions, whi
 - Visuals are grouped under one Visualizations tab, and quizzes under one Quizzes tab.
 - Keep generation prompts simple, use strong models for visuals and quizzes, and do not over-prescribe them. Citations are optional.
 
+On November 5, 2026, the user approved a UI cleanup: a floating glossary that previews on hover and stays open when clicked; glossary definitions accessible from terms in the guide and chat; a shorter guide with selectable argument steps and expandable secondary sections; compact artifact title selectors with a focus view; and a learning-tools menu after chat begins. Preserve the existing chat-first workflow and evaluation features.
+
+The user also requested a **$5 cumulative OpenRouter testing budget across all sessions**, persisted across restarts. Check and reserve budget before each paid model request, including teacher iterations and specialist repairs. Display the available budget and stop new paid calls when the remaining allowance is insufficient. Keep automated development tests free of paid model calls. The local budget guard uses conservative estimates; a matching OpenRouter key spending limit provides the provider-side backstop.
+
+For demo readiness on November 5, 2026, the user approved a paper-specific chat introduction and a primary “Walk me through the main idea” action, reusing the existing guide without another startup model call. Connect chat to the selected visual, quiz, or explicitly selected argument step, show that scope beside the composer, and retain it with each message through retries and reloads. The server resolves selections within the session; visual code and unfinished quiz answers stay out of the teacher's context. Keep this useful for any uploaded paper, including the planned three-minute demonstration of *Attention Is All You Need*.
+
+In subsequent UI feedback, the user requested definition bubbles over hovered terms, glossary navigation that reveals the whole selected entry, Markdown and code-block rendering, and LaTeX equations. The usage badge should show confirmed cumulative spend, with temporary reservations kept separate: all-session spend / cap when capped, and session spend alone when explicitly uncapped. Preserve the active $5 cumulative allowance unless the user changes its configuration.
+
 ---
 
 Saved from the project description supplied by the user on November 3, 2026. This file is the durable reference for the project's purpose and goals; update it when the user explicitly changes those goals.

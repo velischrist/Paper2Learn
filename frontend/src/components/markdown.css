@@ -1,0 +1,41 @@
+.formatted-text { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.formatted-text > :first-child { margin-top: 0; }
+.formatted-text > :last-child { margin-bottom: 0; }
+.formatted-text p { margin: 0 0 0.7rem; }
+.formatted-text h1, .formatted-text h2, .formatted-text h3,
+.formatted-text h4, .formatted-text h5, .formatted-text h6 {
+  margin: 1rem 0 0.45rem;
+  font-family: inherit;
+  font-size: 1.08em;
+  line-height: 1.35;
+}
+.formatted-text ul, .formatted-text ol { margin: 0.5rem 0 0.8rem; padding-left: 1.5rem; }
+.formatted-text li { margin: 0.25rem 0; }
+.formatted-text li > p { margin-bottom: 0.3rem; }
+.formatted-text blockquote { margin: 0.75rem 0; padding-left: 0.9rem; border-left: 3px solid var(--line); color: var(--muted); }
+.formatted-text a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; }
+.formatted-text :not(pre) > code { padding: 0.1em 0.3em; background: rgba(80, 90, 110, 0.08); border-radius: 4px; font-size: 0.9em; }
+.formatted-text code, .formatted-text pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.markdown-code { margin: 0.75rem 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.markdown-code-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.35rem 0.7rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.75rem; }
+.markdown-code-bar button { padding: 0.15rem 0.4rem; font-size: inherit; }
+.markdown-code pre { margin: 0; padding: 0.8rem; overflow-x: auto; white-space: pre; font-size: 0.84rem; line-height: 1.5; tab-size: 2; }
+.formatted-text .markdown-copy-error { padding: 0 0.8rem 0.6rem; font-size: 0.8rem; }
+.markdown-table { margin: 0.75rem 0; max-width: 100%; overflow-x: auto; }
+.markdown-table table { border-collapse: collapse; min-width: 100%; font-size: 0.92em; }
+.markdown-table th, .markdown-table td { padding: 0.45rem 0.65rem; border: 1px solid var(--line); text-align: left; }
+.markdown-table th { background: rgba(80, 90, 110, 0.06); font-weight: 600; }
+.formatted-text .katex { font-size: 1.08em; }
+.formatted-text :not(.katex-display) > .katex,
+.formatted-inline > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.12em 0;
+  vertical-align: middle;
+}
+.formatted-text .katex-display { margin: 0.8rem 0; padding: 0.2rem 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.formatted-text .katex-error { font-family: ui-monospace, monospace; white-space: pre-wrap; }
+.formatted-inline { display: inline; }
+.formatted-inline .katex { white-space: normal; }

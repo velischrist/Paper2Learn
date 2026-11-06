@@ -8,7 +8,7 @@ from typing import Literal
 
 from langchain_core.callbacks import get_usage_metadata_callback
 
-from . import storage
+from . import budget, storage
 
 Kind = Literal["guide", "teacher_turn", "visual", "quiz"]
 
@@ -21,7 +21,9 @@ def record(session_id: str, kind: Kind, mock: bool = False) -> Iterator[None]:
     """
     started = time.monotonic()
     succeeded = False
-    with get_usage_metadata_callback() as usage:
+    # Context follows LangChain/LangGraph worker calls. Nested records keep the
+    # same session; only the guarded transport writes dollars to the ledger.
+    with budget.for_session(session_id), get_usage_metadata_callback() as usage:
         try:
             yield
             succeeded = True

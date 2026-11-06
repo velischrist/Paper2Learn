@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Guide, Quiz, Session } from "../api";
+import { Guide, MessageContext, Quiz, Session } from "../api";
 import AppHeader from "./AppHeader";
 import ArtifactGroup from "./ArtifactGroup";
 import ArtifactPanel, { ArtifactTab } from "./ArtifactPanel";
+import { GlossaryProvider } from "./GlossaryContext";
 import GlossaryPopover from "./GlossaryPopover";
 import GuideView from "./GuideView";
 import PaperView, { PaperTarget } from "./PaperView";
@@ -11,6 +12,8 @@ import QuizCard from "./QuizCard";
 import SourceViewer from "./SourceViewer";
 import TeacherChat from "./TeacherChat";
 import VisualCard from "./VisualCard";
+import VisualSwitcher from "./VisualSwitcher";
+import WorkspaceSplitter from "./WorkspaceSplitter";
 
 // Keep in step with the breakpoint in styles.css.
 const DESKTOP = "(min-width: 861px)";
@@ -39,11 +42,16 @@ export default function Workspace({
   const [active, setActive] = useState("guide");
   const [chosenVisual, setChosenVisual] = useState<string>();
   const [chosenQuiz, setChosenQuiz] = useState<string>();
+  const [chosenArgument, setChosenArgument] = useState<string>();
+  // Scope survives hiding the panel. The chip in chat always makes it explicit.
+  const [chatContext, setChatContext] = useState<MessageContext | null>(null);
   // On a desktop this shows the panel beside the chat. On a phone it picks the one view.
   const [panelOpen, setPanelOpen] = useState(isDesktop);
+  const [focused, setFocused] = useState(false);
   const [paperTarget, setPaperTarget] = useState<PaperTarget>({ page: 1, jump: 0 });
   const [openSource, setOpenSource] = useState<string | null>(null);
   const reopen = useRef<HTMLButtonElement>(null);
+  const workspace = useRef<HTMLElement>(null);
 
   const newestFirst = <T,>(items: T[]) => [...items].reverse();
   const visuals = newestFirst(session.visuals);
@@ -51,19 +59,46 @@ export default function Workspace({
   const shownVisual = chosenVisual ?? visuals[0]?.id;
   const shownQuiz = chosenQuiz ?? quizzes[0]?.id;
 
-  const show = (tab: string) => {
+  const selectVisual = (id: string | undefined) => {
+    setChosenVisual(id);
+    const visual = session.visuals.find((item) => item.id === id);
+    setChatContext(visual ? { kind: "visual", id: visual.id, label: visual.title } : null);
+  };
+
+  const selectQuiz = (id: string | undefined) => {
+    setChosenQuiz(id);
+    const quiz = session.quizzes.find((item) => item.id === id);
+    setChatContext(quiz ? { kind: "quiz", id: quiz.id, label: quiz.title } : null);
+  };
+
+  const selectArgument = (id: string) => {
+    setChosenArgument(id);
+    const node = guide.argument_nodes.find((item) => item.id === id);
+    setChatContext(node ? { kind: "argument", id: node.id, label: node.label } : null);
+  };
+
+  const selectTab = (tab: string) => {
     setActive(tab);
+    if (tab === "visuals") selectVisual(shownVisual);
+    else if (tab === "quizzes") selectQuiz(shownQuiz);
+    else if (tab === "guide" && chosenArgument) selectArgument(chosenArgument);
+    else setChatContext(null);
+  };
+
+  const show = (tab: string) => {
+    selectTab(tab);
     setPanelOpen(true);
   };
 
   const showArtifact = (id: string) => {
     if (session.visuals.some((visual) => visual.id === id)) {
-      setChosenVisual(id);
-      show("visuals");
+      selectVisual(id);
+      setActive("visuals");
     } else {
-      setChosenQuiz(id);
-      show("quizzes");
+      selectQuiz(id);
+      setActive("quizzes");
     }
+    setPanelOpen(true);
   };
 
   const showPage = (page: number) => {
@@ -73,7 +108,10 @@ export default function Workspace({
 
   // Move focus along, because the button that was pressed is about to disappear.
   const closePanel = () => {
-    flushSync(() => setPanelOpen(false));
+    flushSync(() => {
+      setPanelOpen(false);
+      setFocused(false);
+    });
     reopen.current?.focus();
   };
   const reopenPanel = () => {
@@ -101,6 +139,7 @@ export default function Workspace({
           session={session}
           onSessionChange={onSessionChange}
           onOpenSource={setOpenSource}
+          onSelectArgument={selectArgument}
         />
       ),
     },
@@ -113,7 +152,7 @@ export default function Workspace({
     },
     {
       id: "visuals",
-      title: "Visualizations",
+      title: "Visuals",
       content: (
         <ArtifactGroup
           label="Choose a visualization"
@@ -121,10 +160,19 @@ export default function Workspace({
           items={visuals.map((visual) => ({
             id: visual.id,
             title: visual.title,
+            description: visual.caption,
             content: <VisualCard sessionId={session.id} visual={visual} />,
           }))}
           selected={shownVisual}
-          onSelect={setChosenVisual}
+          onSelect={selectVisual}
+          renderNavigation={(current) => (
+            <VisualSwitcher
+              items={visuals.map((visual) => ({ id: visual.id, title: visual.title, description: visual.caption }))}
+              selected={current.id}
+              onSelect={selectVisual}
+              enabled={active === "visuals" && panelOpen}
+            />
+          )}
         />
       ),
     },
@@ -148,7 +196,7 @@ export default function Workspace({
             ),
           }))}
           selected={shownQuiz}
-          onSelect={setChosenQuiz}
+          onSelect={selectQuiz}
         />
       ),
     },
@@ -157,42 +205,63 @@ export default function Workspace({
   const shownArtifact = { visuals: shownVisual, quizzes: shownQuiz }[active] ?? null;
 
   return (
-    <div className="screen">
-      <AppHeader mock={session.mock} paperTitle={guide.paper_title} onHome={onHome}>
-        <GlossaryPopover terms={guide.glossary} onOpenSource={setOpenSource} />
-        <button ref={reopen} className="panel-reopen" hidden={panelOpen} onClick={reopenPanel}>
-          Open artifacts
-        </button>
-      </AppHeader>
+    <GlossaryProvider terms={guide.glossary}>
+      <div className="screen">
+        <AppHeader mock={session.mock} sessionId={session.id} paperTitle={guide.paper_title} onHome={onHome}>
+          <button ref={reopen} className="panel-reopen" hidden={panelOpen} onClick={reopenPanel}>
+            Open learning panel
+          </button>
+        </AppHeader>
 
-      <div className="view-switch" role="group" aria-label="View">
-        <button aria-pressed={!panelOpen} onClick={() => setPanelOpen(false)}>
-          Chat
-        </button>
-        <button aria-pressed={panelOpen} onClick={() => setPanelOpen(true)}>
-          Artifacts
-        </button>
+        <div className="view-switch" role="group" aria-label="View">
+          <button
+            aria-pressed={!panelOpen}
+            onClick={() => {
+              setPanelOpen(false);
+              setFocused(false);
+            }}
+          >
+            Chat
+          </button>
+          <button aria-pressed={panelOpen} onClick={() => setPanelOpen(true)}>
+            Learning panel
+          </button>
+        </div>
+
+        <main
+          ref={workspace}
+          className={`workspace ${panelOpen ? "panel-open" : "panel-closed"}${focused ? " artifact-focused" : ""}`}
+        >
+          <TeacherChat
+            session={session}
+            onSessionChange={onSessionChange}
+            onOpenSource={setOpenSource}
+            onOpenArtifact={showArtifact}
+            shownArtifact={panelOpen ? shownArtifact : null}
+            context={chatContext}
+            onClearContext={() => setChatContext(null)}
+          />
+          <WorkspaceSplitter workspaceRef={workspace} enabled={panelOpen && !focused} />
+          <ArtifactPanel
+            tabs={tabs}
+            active={active}
+            onSelect={selectTab}
+            onClose={closePanel}
+            focused={focused}
+            onToggleFocus={() => setFocused((current) => !current)}
+          />
+          <GlossaryPopover terms={guide.glossary} onOpenSource={setOpenSource} />
+        </main>
+
+        {openSource && (
+          <SourceViewer
+            sessionId={session.id}
+            passageId={openSource}
+            onClose={() => setOpenSource(null)}
+            onOpenPage={showPage}
+          />
+        )}
       </div>
-
-      <main className={panelOpen ? "workspace panel-open" : "workspace panel-closed"}>
-        <TeacherChat
-          session={session}
-          onSessionChange={onSessionChange}
-          onOpenSource={setOpenSource}
-          onOpenArtifact={showArtifact}
-          shownArtifact={panelOpen ? shownArtifact : null}
-        />
-        <ArtifactPanel tabs={tabs} active={active} onSelect={setActive} onClose={closePanel} />
-      </main>
-
-      {openSource && (
-        <SourceViewer
-          sessionId={session.id}
-          passageId={openSource}
-          onClose={() => setOpenSource(null)}
-          onOpenPage={showPage}
-        />
-      )}
-    </div>
+    </GlossaryProvider>
   );
 }

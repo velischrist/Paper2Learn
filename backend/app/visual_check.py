@@ -13,6 +13,23 @@ from .visuals import CONTENT_SECURITY_POLICY
 PAGE_URL = "http://visual.invalid/"
 LOAD_TIMEOUT_MS = 10_000
 MAX_ERRORS = 5
+NARROW_WIDTH = 360
+
+# A bounded wait lets mutation batches, local fonts, and ordinary control updates
+# settle. The parent process still enforces the overall 40-second CPU/time limit.
+SETTLE = """async (delay) => Promise.race([
+  (async () => {
+    await window.paper2learnMathReady;
+    window.renderMath?.(document.body);
+    await document.fonts.ready;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    window.renderMath?.(document.body);
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return true;
+  })(),
+  new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
+])"""
 
 EXERCISE_CONTROLS = """() => {
   for (const input of document.querySelectorAll("input[type=range]")) {
@@ -28,7 +45,7 @@ EXERCISE_CONTROLS = """() => {
   [...document.querySelectorAll(clickable)].slice(0, 8).forEach((item) => item.click());
 }"""
 
-MEASURE = """() => {
+MEASURE = r"""() => {
   const visible = (element) => {
     const box = element.getBoundingClientRect();
     return box.width > 20 && box.height > 20;
@@ -47,6 +64,11 @@ MEASURE = """() => {
     hasGraphic: drawnCanvas || drawnSvg,
     textLength: document.body.innerText.trim().length,
     overflow: document.documentElement.scrollWidth - window.innerWidth,
+    mathErrors: [...document.querySelectorAll(".katex-error")]
+      .slice(0, 3).map((element) => (element.title || element.textContent).slice(0, 250)),
+    svgMath: [...document.querySelectorAll("svg text")].some(
+      (element) => /\\[([]|\${1,2}[^$]+\${1,2}/.test(element.textContent),
+    ),
   };
 }"""
 
@@ -61,6 +83,7 @@ def launch(playwright):
 
 def inspect(document: str) -> list[str]:
     errors: list[str] = []
+    measurements: list[tuple[int, str, dict]] = []
     with sync_playwright() as playwright:
         browser = launch(playwright)
         page = browser.new_page(viewport={"width": 700, "height": 800})
@@ -83,21 +106,34 @@ def inspect(document: str) -> list[str]:
 
         page.route("**/*", serve)
         page.goto(PAGE_URL, timeout=LOAD_TIMEOUT_MS)
-        page.wait_for_timeout(1000)
-        before = page.evaluate(MEASURE)
-        page.evaluate(EXERCISE_CONTROLS)
-        page.wait_for_timeout(800)
-        after = page.evaluate(MEASURE)
+        for width in (700, NARROW_WIDTH):
+            if width != 700:
+                page.set_viewport_size({"width": width, "height": 800})
+                # Start narrow-screen checks from the page's original state.
+                page.reload(timeout=LOAD_TIMEOUT_MS)
+            for stage in ("when it loads", "after its controls are used"):
+                after_controls = stage.startswith("after")
+                if after_controls:
+                    page.evaluate(EXERCISE_CONTROLS)
+                if not page.evaluate(SETTLE, 800 if after_controls else 1000):
+                    errors.append("Math or fonts did not finish rendering within 3 seconds.")
+                measurements.append((width, stage, page.evaluate(MEASURE)))
         browser.close()
 
-    problems = errors[:MAX_ERRORS]
-    if not before["hasGraphic"] and before["textLength"] < 40:
-        problems.append("The page looks blank when it first loads.")
-    if not after["hasGraphic"] and after["textLength"] < 40:
-        problems.append("The page goes blank after its controls are used.")
-    if max(before["overflow"], after["overflow"]) > 2:
-        problems.append("The page is wider than its 700 pixel panel.")
-    return problems
+    problems = list(dict.fromkeys(errors))[:MAX_ERRORS]
+    for width, stage, result in measurements:
+        if not result["hasGraphic"] and result["textLength"] < 40:
+            problems.append(f"The page looks blank {stage} at {width} pixels wide.")
+        if result["overflow"] > 2:
+            problems.append(f"The page is wider than its {width} pixel panel.")
+        for error in result["mathErrors"]:
+            problems.append(f"Math error: {error}")
+        if result["svgMath"]:
+            problems.append(
+                "Math in SVG <text> cannot be typeset. Use HTML math labels or "
+                "HTML inside SVG foreignObject instead."
+            )
+    return list(dict.fromkeys(problems))
 
 
 def main() -> None:

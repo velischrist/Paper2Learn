@@ -1,13 +1,15 @@
 import { ReactNode } from "react";
+import BudgetStatus from "./BudgetStatus";
 
 type Props = {
   mock?: boolean;
   paperTitle?: string;
+  sessionId?: string | null;
   onHome: () => void;
   children?: ReactNode;
 };
 
-export default function AppHeader({ mock, paperTitle, onHome, children }: Props) {
+export default function AppHeader({ mock, paperTitle, sessionId, onHome, children }: Props) {
   return (
     <>
       <header className="app-header">
@@ -15,7 +17,9 @@ export default function AppHeader({ mock, paperTitle, onHome, children }: Props)
           Paper2Learn
         </button>
         {paperTitle && <p className="header-title">{paperTitle}</p>}
-        <div className="header-actions">{children}</div>
+        <div className="header-actions">
+          <BudgetStatus mock={mock} sessionId={sessionId} />{children}
+        </div>
       </header>
 
       {mock && (

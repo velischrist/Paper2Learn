@@ -23,6 +23,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${BACKEND_PORT}/docs`,
       env: {
         PAPER2LEARN_MOCK_LLM: "true",
+        OPENROUTER_API_KEY: "test-key",
         PAPER2LEARN_DATA_DIR: mkdtempSync(join(tmpdir(), "paper2learn-e2e-")),
       },
     },

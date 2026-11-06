@@ -1,5 +1,6 @@
 """Shared OpenRouter model configuration. The API key stays in this process."""
 
+import asyncio
 import json
 import logging
 import os
@@ -9,6 +10,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_openrouter import ChatOpenRouter
 from pydantic import BaseModel
+
+from . import budget
 
 logger = logging.getLogger(__name__)
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -22,6 +25,46 @@ DEFAULT_VISUAL_MODEL = "anthropic/claude-sonnet-5.5"  # Opus took over 3 minutes
 DEFAULT_QUIZ_MODEL = "anthropic/claude-opus-5.5"
 
 
+class BudgetedChatOpenRouter(ChatOpenRouter):
+    """Guard the actual send, including every agent step and specialist repair."""
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        if self.streaming:
+            raise budget.BudgetConfigError("Streaming is not supported by the API budget guard.")
+        if self.openrouter_api_base not in (None, "https://openrouter.ai/api/v1", "https://openrouter.ai/api/v1/"):
+            raise budget.BudgetConfigError("The API budget only supports the official OpenRouter endpoint.")
+        message_dicts, params = self._create_message_dicts(messages, stop)
+        params.update(kwargs)
+        params.pop("ls_structured_output_format", None)  # LangChain-only metadata.
+        call_id, params = budget.prepare_request(message_dicts, params)
+        try:
+            # The SDK otherwise installs its own default retry policy, even when
+            # ChatOpenRouter(max_retries=0) is used. None explicitly disables it.
+            response = self.client.chat.send(messages=message_dicts, **params, retries=None)
+            payload = response if isinstance(response, dict) else response.model_dump(by_alias=True)
+            usage = payload.get("usage") or {}
+            if usage.get("is_byok"):
+                # OpenRouter credits alone cannot bound a provider's BYOK bill.
+                budget.block_unbounded_billing(call_id)
+                raise budget.BudgetConfigError("API calls are paused because BYOK provider billing cannot be bounded by this budget. The full allowance remains reserved; review the budget ledger before continuing.")
+            budget.settle(call_id, usage.get("cost"))
+        except Exception:
+            budget.mark_uncertain(call_id)
+            raise
+        return self._create_chat_result(response)
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        # Keep one guarded transport path; the app currently uses sync invocation.
+        return await asyncio.to_thread(self._generate, messages, stop, None, **kwargs)
+
+    def _stream(self, *args, **kwargs):
+        raise budget.BudgetConfigError("Streaming is not supported by the API budget guard.")
+
+    async def _astream(self, *args, **kwargs):
+        raise budget.BudgetConfigError("Streaming is not supported by the API budget guard.")
+        yield  # Make this an async iterator without ever sending a request.
+
+
 def mock_enabled() -> bool:
     return os.getenv("PAPER2LEARN_MOCK_LLM", "").strip().lower() in {"1", "true", "yes"}
 
@@ -30,6 +73,10 @@ def config_error() -> str | None:
     """Explain what is missing before the app accepts work it cannot finish."""
     if mock_enabled():
         return None
+    try:
+        budget.limit_nanos()
+    except budget.BudgetError as exc:
+        return str(exc)
     missing = [
         name
         for name in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL")
@@ -53,11 +100,12 @@ def quiz_model_name() -> str:
 
 @lru_cache
 def build_model(name: str, timeout_seconds: int, max_retries: int) -> ChatOpenRouter:
-    return ChatOpenRouter(
+    return BudgetedChatOpenRouter(
         model=name,
         timeout=timeout_seconds * 1000,  # This integration takes milliseconds.
-        max_retries=max_retries,
+        max_retries=0,
         max_tokens=MAX_OUTPUT_TOKENS,
+        disable_streaming=True,
         app_title="Paper2Learn",
     )
 
@@ -65,7 +113,7 @@ def build_model(name: str, timeout_seconds: int, max_retries: int) -> ChatOpenRo
 def get_chat_model() -> ChatOpenRouter:
     """The teacher and the guide. Visuals and quizzes name their own models."""
     timeout_seconds = int(os.getenv("OPENROUTER_TIMEOUT_SECONDS", "180"))
-    return build_model(os.environ["OPENROUTER_MODEL"], timeout_seconds, 1)
+    return build_model(os.environ["OPENROUTER_MODEL"], timeout_seconds, 0)
 
 
 def parse_json_object(text: str) -> dict:

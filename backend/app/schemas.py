@@ -226,10 +226,25 @@ class QuizAnswerRequest(BaseModel):
     request_id: str = Field(min_length=1, max_length=100)
 
 
+class MessageContextRef(BaseModel):
+    """A client may identify selected content, but cannot supply its description."""
+
+    model_config = {"extra": "forbid"}
+    kind: Literal["visual", "quiz", "argument"]
+    id: str = Field(min_length=1, max_length=100)
+
+
+class MessageContext(MessageContextRef):
+    """The canonical label saved with the learner's message."""
+
+    label: str
+
+
 class Message(BaseModel):
     id: int
     role: Literal["user", "teacher"]
     content: str  # Teacher messages cite passages inline, such as [p3-2].
+    context: MessageContext | None = None
 
 
 class MessageRequest(BaseModel):
@@ -239,6 +254,7 @@ class MessageRequest(BaseModel):
         max_length=100,
         description="Chosen by the client. Resending the same ID has no further effect.",
     )
+    context: MessageContextRef | None = None
 
 
 class Feedback(BaseModel):

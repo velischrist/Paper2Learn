@@ -1,0 +1,45 @@
+/* The map uses the guide's vertical scroll; explanations float beside a step. */
+.argument-explorer { position: relative; isolation: isolate; min-width: 0; }
+.argument-explorer > .flowchart {
+  height: auto;
+  max-height: none;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 1rem;
+}
+.argument-explorer > .flowchart > svg { margin: 0; }
+
+.learning .argument-popover {
+  position: absolute;
+  z-index: 4;
+  width: 18rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 1rem 1rem;
+  visibility: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(35 38 43 / 14%);
+}
+.argument-popover[data-positioned="true"] { visibility: visible; }
+.argument-popover-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.learning .argument-popover-heading > .eyebrow { margin: 0; }
+.argument-popover-heading > .icon-button { flex: none; width: 1.75rem; height: 1.75rem; padding: 0.35rem; }
+.argument-popover-content { min-width: 0; }
+.argument-popover-content > h3 { margin-top: 0.5rem; }
+.argument-popover:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .argument-popover[data-positioned="true"] {
+    animation: argument-popover-appear 160ms ease-out;
+  }
+}
+@keyframes argument-popover-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -1,0 +1,33 @@
+/* Inline previews live in a body portal so scroll panes cannot clip them. */
+.term-definition-bubble {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 16px));
+  max-height: min(17rem, calc(100dvh - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.8rem 0.9rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(35 38 43 / 0.16);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.term-definition-title { display: block; margin-bottom: 0.3rem; font-size: 0.9rem; }
+.term-definition-text { min-width: 0; }
+.term-definition-hint { display: block; margin-top: 0.6rem; color: var(--muted); font-size: 0.73rem; }
+.glossary-entry { scroll-margin-block: 1rem; }
+.glossary-entry > dd > :first-child { margin-top: 0; }
+.glossary-entry > dd > :last-child { margin-bottom: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .term-definition-bubble { animation: definition-preview-appear 100ms ease-out; }
+}
+@keyframes definition-preview-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

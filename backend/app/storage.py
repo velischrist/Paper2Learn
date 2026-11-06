@@ -14,6 +14,8 @@ from .schemas import (
     Feedback,
     Guide,
     Message,
+    MessageContext,
+    MessageContextRef,
     Paper,
     Passage,
     PublicQuiz,
@@ -48,6 +50,7 @@ CREATE TABLE IF NOT EXISTS messages (
     request_id TEXT,
     role TEXT NOT NULL,
     content TEXT NOT NULL,
+    context TEXT,
     UNIQUE (session_id, request_id)
 );
 -- An artifact stays hidden until its turn succeeds and sets message_id.
@@ -93,6 +96,11 @@ SESSION_COLUMNS = {
     "chat_error": "TEXT",
     "checkpoint_id": "TEXT",  # Where the next teacher turn continues from.
 }
+MESSAGE_COLUMNS = {"context": "TEXT"}
+
+
+class ContextNotFound(Exception):
+    """A selected item is not available in this session."""
 
 
 # Visuals saved before code generation stored a diagram or table spec instead.
@@ -118,8 +126,8 @@ def connect():
         connection.close()
 
 
-def init() -> None:
-    """Create storage. Work from a previous process cannot still be running."""
+def init(*, recover_interrupted: bool = True) -> None:
+    """Create storage; only a server restart should interrupt abandoned work."""
     (data_dir() / "uploads").mkdir(parents=True, exist_ok=True)
     with connect() as db:
         db.executescript(SCHEMA)
@@ -127,6 +135,14 @@ def init() -> None:
         for name, definition in SESSION_COLUMNS.items():
             if name not in existing:
                 db.execute(f"ALTER TABLE sessions ADD COLUMN {name} {definition}")
+        message_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(messages)")
+        }
+        for name, definition in MESSAGE_COLUMNS.items():
+            if name not in message_columns:
+                db.execute(f"ALTER TABLE messages ADD COLUMN {name} {definition}")
+        if not recover_interrupted:
+            return
         db.execute(
             "UPDATE sessions SET status = 'interrupted', "
             "error = 'The server restarted before this guide finished.' "
@@ -203,7 +219,7 @@ def get_session(session_id: str) -> SessionView | None:
         db.execute("BEGIN")  # One snapshot, so a reply can't land between the reads.
         row = _session_row(db, session_id)
         messages = db.execute(
-            "SELECT id, role, content FROM messages WHERE session_id = ? ORDER BY id",
+            "SELECT id, role, content, context FROM messages WHERE session_id = ? ORDER BY id",
             (session_id,),
         ).fetchall()
         artifacts = db.execute(
@@ -232,7 +248,17 @@ def get_session(session_id: str) -> SessionView | None:
         page_count=row["page_count"],
         background=row["background"],
         guide=Guide.model_validate_json(row["guide"]) if row["guide"] else None,
-        messages=[Message(**dict(message)) for message in messages],
+        messages=[
+            Message(
+                **{
+                    **dict(message),
+                    "context": json.loads(message["context"])
+                    if message["context"]
+                    else None,
+                }
+            )
+            for message in messages
+        ],
         chat_status=row["chat_status"],
         chat_error=row["chat_error"],
         visuals=[_visual(a).to_public() for a in artifacts if a["kind"] == "visual"],
@@ -288,8 +314,37 @@ def fail_session(session_id: str, error: str) -> None:
         )
 
 
+def resolve_message_context(
+    db: sqlite3.Connection, session_id: str, context: MessageContextRef
+) -> MessageContext:
+    """Resolve this session's public content within the send transaction."""
+    label = None
+    if context.kind == "argument":
+        session = _session_row(db, session_id)
+        if session and session["guide"]:
+            guide = Guide.model_validate_json(session["guide"])
+            node = next(
+                (node for node in guide.argument_nodes if node.id == context.id), None
+            )
+            if node:
+                label = node.label
+    else:
+        artifact = _artifact_row(db, session_id, context.id)
+        if artifact and artifact["kind"] == context.kind:
+            label = json.loads(artifact["data"])["title"]
+    if label is None:
+        raise ContextNotFound(
+            "The selected content is not available in this session. "
+            "Choose it again or clear the selection."
+        )
+    return MessageContext(kind=context.kind, id=context.id, label=label)
+
+
 def add_user_message(
-    session_id: str, request_id: str, content: str
+    session_id: str,
+    request_id: str,
+    content: str,
+    context: MessageContextRef | None = None,
 ) -> Literal["added", "duplicate", "busy"]:
     """Record a message and claim the teacher, as one step."""
     with connect() as db:
@@ -300,6 +355,9 @@ def add_user_message(
         ).fetchone()
         if seen:
             return "duplicate"
+        selected = (
+            resolve_message_context(db, session_id, context) if context else None
+        )
         claimed = db.execute(
             "UPDATE sessions SET chat_status = 'thinking', chat_error = NULL "
             "WHERE id = ? AND status = 'ready' AND chat_status != 'thinking'",
@@ -308,9 +366,9 @@ def add_user_message(
         if claimed.rowcount == 0:
             return "busy"
         db.execute(
-            "INSERT INTO messages (session_id, request_id, role, content) "
-            "VALUES (?, ?, 'user', ?)",
-            (session_id, request_id, content),
+            "INSERT INTO messages (session_id, request_id, role, content, context) "
+            "VALUES (?, ?, 'user', ?, ?)",
+            (session_id, request_id, content, selected.model_dump_json() if selected else None),
         )
     return "added"
 

@@ -1,0 +1,41 @@
+/* The toggle doubles as the drag handle; its popover opens toward the panel interior. */
+.workspace .glossary-floating { z-index: 20; }
+.glossary-floating .glossary-control {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 3px 12px rgb(35 38 43 / 0.08);
+}
+.glossary-floating[data-state="pinned"] .glossary-control {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.glossary-control > .glossary-toggle {
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  font-size: 0.9rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.glossary-control:hover { border-color: var(--accent); }
+.glossary-floating .glossary-panel { z-index: 1; overscroll-behavior: contain; }
+.glossary-floating[data-dragging="true"] .glossary-panel { animation: none; }
+body.glossary-moving,
+body.glossary-moving * { cursor: grabbing !important; user-select: none !important; }
+body.glossary-moving .workspace iframe { pointer-events: none !important; }
+.glossary-move-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  cursor: grabbing;
+  touch-action: none;
+  user-select: none;
+}

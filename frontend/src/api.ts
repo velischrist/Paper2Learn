@@ -47,7 +47,14 @@ export type Feedback = {
   comment: string;
 };
 
-export type Message = { id: number; role: "user" | "teacher"; content: string };
+export type MessageContextRef = { kind: "visual" | "quiz" | "argument"; id: string };
+export type MessageContext = MessageContextRef & { label: string };
+export type Message = {
+  id: number;
+  role: "user" | "teacher";
+  content: string;
+  context?: MessageContext | null;
+};
 
 export type Session = {
   id: string;
@@ -67,6 +74,21 @@ export type Session = {
 };
 
 export type Passage = { id: string; page: number; text: string };
+
+export type Budget = {
+  limit_usd: number | null;
+  spent_usd: number;
+  reserved_usd: number;
+  remaining_usd: number | null;
+  blocked: boolean;
+  call_count: number;
+  uncertain_calls: number;
+  mock: boolean;
+  session_id: string | null;
+  session_spent_usd: number | null;
+  session_reserved_usd: number | null;
+  unassigned_spent_usd: number;
+};
 
 export class NotFoundError extends Error {}
 
@@ -94,14 +116,30 @@ export const visualFrameUrl = (sessionId: string, visualId: string) =>
 
 export const getSession = (id: string) => request<Session>(`/sessions/${id}`);
 
+export const getBudget = (sessionId?: string | null, signal?: AbortSignal) =>
+  request<Budget>(
+    `/budget${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`,
+    { signal },
+  );
+
 export const retrySession = (id: string) =>
   request<Session>(`/sessions/${id}/retry`, { method: "POST" });
 
-export const sendMessage = (id: string, content: string, requestId: string) =>
+export const sendMessage = (
+  id: string,
+  content: string,
+  requestId: string,
+  context: MessageContextRef | null = null,
+) =>
   request<Session>(`/sessions/${id}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, request_id: requestId }),
+    body: JSON.stringify({
+      content,
+      request_id: requestId,
+      // Labels are display-only. The server resolves all content in this session.
+      context: context ? { kind: context.kind, id: context.id } : null,
+    }),
   });
 
 export const retryMessage = (id: string) =>

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import visual_math
+
 logger = logging.getLogger(__name__)
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 D3_SOURCE = (Path(__file__).parent / "vendor" / "d3.min.js").read_text()
@@ -36,7 +38,9 @@ def build_document(html: str) -> str:
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<style>{BASE_STYLE}</style><script>{D3_SOURCE}</script></head>"
+        f"<style>{BASE_STYLE}\n{visual_math.STYLE}</style>"
+        f"<script>{D3_SOURCE}</script><script>{visual_math.SCRIPTS}</script>"
+        f"<script>{visual_math.RUNTIME}</script></head>"
         f"<body>{html}</body></html>"
     )
 

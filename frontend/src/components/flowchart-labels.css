@@ -1,0 +1,27 @@
+/* HTML labels let the same safe math renderer serve SVG nodes and edges. */
+.flowchart .flow-label-frame { overflow: visible; }
+.flowchart .flow-label {
+  width: max-content;
+  padding: 4px;
+  color: var(--ink);
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.flowchart .node-label.flow-label { max-width: 240px; font-size: 14px; font-weight: 600; }
+.flowchart .edge-label.flow-label {
+  max-width: 180px;
+  font-size: 12px;
+  font-weight: 400;
+  background: var(--surface);
+  border-radius: 4px;
+  color: var(--muted);
+  stroke: none;
+  paint-order: normal;
+}
+.flowchart .flow-label .formatted-inline > .katex {
+  padding-block: 0.3em;
+  white-space: nowrap;
+}
+/* KaTeX's fraction rules/SVG accents are not diagram edges or centered roots. */
+.flowchart .flow-label svg { margin: 0; }

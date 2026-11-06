@@ -13,6 +13,7 @@
   --right-bg: #e3f3e6;
   --right-ink: #1f6b34;
   --wrong-bg: #fbe9e7;
+  --shadow: 0 12px 32px rgb(35 38 43 / 0.12);
   color-scheme: light;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   line-height: 1.6;
@@ -66,8 +67,8 @@ button.primary { color: #fff; background: var(--accent); border-color: var(--acc
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.header-actions { display: flex; flex: none; gap: 0.5rem; }
-.header-actions > button, .glossary > button { padding: 0.25rem 0.7rem; font-size: 0.9rem; }
+.header-actions { display: flex; align-items: center; flex: none; gap: 0.75rem; }
+.header-actions > button { padding: 0.25rem 0.7rem; font-size: 0.9rem; }
 
 .mock-banner {
   margin: 0;
@@ -125,6 +126,14 @@ form .primary { margin-top: 1.4rem; }
   overflow: hidden;
 }
 .workspace.panel-closed { grid-template-columns: minmax(0, 1fr); }
+.workspace.artifact-focused { grid-template-columns: minmax(0, 1fr); }
+.workspace.artifact-focused .teacher {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% - var(--panel-width));
+  visibility: hidden;
+}
+.workspace.artifact-focused .artifact-panel { border-left: none; }
 
 /*
  * Hide with visibility, never display: none. Elements keep their size and scroll
@@ -143,9 +152,16 @@ form .primary { margin-top: 1.4rem; }
 .chat-log { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 1.75rem 1.25rem 0.5rem; }
 .chat-thread, .chat-form { width: 100%; max-width: 46rem; margin-inline: auto; }
 .chat-thread > p { margin: 0 0 1rem; }
-.chat-empty { margin-top: 18vh; text-align: center; }
+.chat-empty { margin: clamp(1.5rem, 7vh, 4.5rem) auto 1.5rem; max-width: 34rem; text-align: center; }
 .chat-empty h2 { font-size: 1.4rem; font-weight: 600; }
 .chat-empty p { max-width: 28rem; margin: 0.5rem auto 0; }
+.chat-empty .eyebrow { margin: 0 0 0.55rem; font-size: 0.75rem; letter-spacing: 0.04em; }
+.chat-empty .welcome-summary { margin-top: 0.9rem; color: var(--muted); font-size: 0.95rem; }
+.welcome-actions { display: grid; justify-items: center; gap: 0.75rem; margin-top: 1.5rem; }
+.welcome-actions > button { max-width: 100%; }
+.welcome-secondary { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; }
+.welcome-secondary button { padding: 0.3rem 0.7rem; color: var(--muted); font-size: 0.85rem; background: none; border-radius: 999px; }
+.chat-empty .welcome-hint { margin-top: 1rem; color: var(--muted); font-size: 0.8rem; }
 .message { margin-bottom: 1.25rem; overflow-wrap: anywhere; }
 .message p { margin: 0 0 0.6rem; }
 .message p:last-child { margin-bottom: 0; }
@@ -159,6 +175,9 @@ form .primary { margin-top: 1.4rem; }
   border-radius: 14px;
 }
 .message .sources { white-space: normal; }
+.message-context { margin-bottom: 0.35rem; color: var(--muted); font-size: 0.75rem; line-height: 1.35; white-space: normal; }
+.next-actions { margin: -0.25rem 0 1.25rem; }
+.next-actions > p { margin: 0 0 0.6rem; font-size: 0.85rem; }
 .source-link:last-child { margin-right: 0; }
 .chat-error { margin-bottom: 1rem; }
 .chat-error p { margin: 0 0 0.4rem; }
@@ -189,6 +208,14 @@ form .primary { margin-top: 1.4rem; }
 .artifact-card-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
 .teacher .chat-form { flex: none; margin-top: 0; padding: 0.5rem 1.25rem 1rem; max-width: 48.5rem; }
+.chat-context { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.45rem; padding: 0.35rem 0.6rem 0.35rem 0.75rem; background: var(--accent-soft); border-radius: 8px; font-size: 0.8rem; }
+.chat-context > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-context strong { font-weight: 500; }
+.chat-context button { display: grid; flex: none; place-items: center; width: 1.7rem; height: 1.7rem; padding: 0; background: none; border: none; font-size: 1.1rem; }
+.chat-context button:hover { background: var(--surface); }
+.context-hint { margin: 0 0 0.45rem; color: var(--muted); font-size: 0.75rem; }
+.send-error { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.send-error > button { margin-top: 0.4rem; padding: 0.25rem 0.55rem; font-size: 0.8rem; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.55rem; }
 .suggestions button { padding: 0.2rem 0.65rem; font-size: 0.85rem; color: var(--muted); background: none; border-radius: 999px; }
 .suggestions button:hover:enabled { color: var(--ink); }
@@ -203,6 +230,7 @@ form .primary { margin-top: 1.4rem; }
 }
 .composer:focus-within { border-color: var(--accent); }
 .composer textarea { display: block; flex: 1; min-width: 0; padding: 0.25rem 0.6rem; resize: none; background: none; border: none; outline: none; }
+.chat-form .primary { margin-top: 0; }
 .chat-form .error { margin: 0.4rem 0 0; font-size: 0.87rem; }
 
 .artifact-panel {
@@ -212,7 +240,7 @@ form .primary { margin-top: 1.4rem; }
   background: var(--surface);
   border-left: 1px solid var(--line);
 }
-.artifact-bar { display: flex; flex: none; align-items: center; gap: 0.25rem; padding-right: 0.5rem; border-bottom: 1px solid var(--line); }
+.artifact-bar { display: flex; flex: none; align-items: center; gap: 0.25rem; min-height: 3rem; padding-right: 0.65rem; border-bottom: 1px solid var(--line); }
 .artifact-tabs {
   flex: 1;
   display: flex;
@@ -248,19 +276,25 @@ form .primary { margin-top: 1.4rem; }
 /* Inherited, so that closing the whole panel hides this pane too. */
 .artifact-pane.active { visibility: inherit; }
 
-.artifact-group { display: flex; flex-direction: column; height: 100%; }
-.group-picker { flex: none; padding: 0.6rem 1.5rem; border-bottom: 1px solid var(--line); }
-.group-picker select {
+.artifact-group { position: relative; display: flex; flex-direction: column; height: 100%; }
+.artifact-heading { flex: none; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); }
+.artifact-title-row { display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding-right: 6rem; }
+.artifact-title-row h2 { font-size: 1.05rem; overflow-wrap: anywhere; }
+.artifact-heading.has-navigation .artifact-title-row { min-height: 2rem; }
+.artifact-title-row select {
+  flex: 1;
+  min-width: 0;
   width: 100%;
-  max-width: 30rem;
-  padding: 0.35rem 0.5rem;
+  padding: 0.35rem 1.6rem 0.35rem 0;
   font: inherit;
-  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: none;
+  border-radius: 4px;
 }
+.artifact-count { flex: none; color: var(--muted); font-size: 0.75rem; }
+.artifact-heading p { margin: 0.45rem 0 0; font-size: 0.88rem; color: var(--muted); }
 .group-items { position: relative; flex: 1; min-height: 0; }
 /* Hidden like .artifact-pane, so that a visual's frame keeps its size. */
 .group-item { position: absolute; inset: 0; overflow-y: auto; visibility: hidden; }
@@ -268,13 +302,13 @@ form .primary { margin-top: 1.4rem; }
 .group-empty { margin: 0; padding: 2.5rem 1.5rem; text-align: center; color: var(--muted); }
 
 .learning, .quiz { max-width: 44rem; margin-inline: auto; padding: 1.5rem 1.5rem 2.5rem; }
-.learning h1 { font-size: 1.55rem; }
+.learning h1 { font-family: Georgia, "Times New Roman", serif; font-size: 1.75rem; font-weight: 500; line-height: 1.3; }
 .learning section { margin-top: 2rem; }
 .learning section > h2 { margin-bottom: 0.6rem; }
 .learning section p { margin: 0 0 0.7rem; }
 .learning ul, .learning ol { margin: 0; padding-left: 1.3rem; }
 .learning li { margin-bottom: 0.45rem; }
-.eyebrow { margin: 0 0 0.3rem; font-size: 0.87rem; color: var(--muted); overflow-wrap: anywhere; }
+.eyebrow { min-height: 2rem; margin: 0 0 0.3rem; padding-right: 6rem; font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
 
 .privacy { margin-top: 1.5rem; }
 .feedback { padding-top: 1.25rem; border-top: 1px solid var(--line); }
@@ -287,8 +321,6 @@ form .primary { margin-top: 1.4rem; }
 .feedback .actions p { margin: 0; }
 
 .visual, .paper { display: flex; flex-direction: column; height: 100%; margin: 0; }
-.visual figcaption { flex: none; padding: 1rem 1.5rem 0.85rem; border-bottom: 1px solid var(--line); }
-.visual figcaption p { margin: 0.2rem 0 0; font-size: 0.93rem; color: var(--muted); }
 .visual iframe, .paper iframe { flex: 1; width: 100%; min-height: 0; border: none; }
 
 .paper-bar {
@@ -304,7 +336,6 @@ form .primary { margin-top: 1.4rem; }
 .paper-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paper-bar a { flex: none; color: var(--accent); }
 
-.quiz h3 { margin: 0 0 1.25rem; font-size: 1.25rem; line-height: 1.25; }
 .quiz-question { margin-bottom: 1.75rem; }
 .quiz-question p { margin: 0 0 0.5rem; }
 .quiz-prompt { font-weight: 600; }
@@ -357,24 +388,58 @@ form .primary { margin-top: 1.4rem; }
 }
 
 .glossary { position: relative; }
+.glossary-floating { position: absolute; top: 4.15rem; right: 1.25rem; z-index: 8; }
 .glossary-panel {
   position: absolute;
   top: calc(100% + 0.5rem);
   right: 0;
   width: min(25rem, calc(100vw - 2rem));
-  max-height: min(70vh, 34rem);
+  max-height: min(calc(100dvh - 13rem), 34rem);
   overflow-y: auto;
   padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 10px 28px rgb(35 38 43 / 0.16);
+  box-shadow: var(--shadow);
 }
 .glossary-heading { display: flex; align-items: center; justify-content: space-between; }
 .glossary dl { margin: 0.75rem 0 0; }
 .glossary dl > div { padding: 0.6rem 0; border-top: 1px solid var(--line); }
 .glossary dt { font-weight: 600; }
 .glossary dd { margin: 0.15rem 0 0; font-size: 0.93rem; }
+.glossary-actions { display: flex; align-items: center; gap: 0.3rem; }
+.glossary-actions button { padding: 0.25rem 0.45rem; border: none; background: none; font-size: 0.8rem; }
+.glossary-actions button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.glossary-status, .glossary-hint { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.78rem; }
+.glossary-entry[data-selected="true"] { background: var(--accent-soft); border-radius: 8px; padding-inline: 0.6rem; }
+.inline-term { display: inline; padding: 0; color: inherit; background: none; border: 0; border-bottom: 1px dotted var(--accent); border-radius: 0; font: inherit; text-align: inherit; }
+.inline-term:hover { color: var(--accent); background: var(--accent-soft); }
+.guide-summary { font-size: 1rem; }
+.section-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.35rem 0.75rem; margin-bottom: 0.75rem; }
+.section-heading h2 { margin: 0; }
+.section-heading .hint { margin: 0; font-size: 0.78rem; }
+.argument-node { cursor: pointer; }
+.argument-node:hover .node, .argument-node[aria-pressed="true"] .node { fill: var(--accent-soft); stroke-width: 2.5; }
+.argument-node:focus-visible { outline: none; }
+.argument-node:focus-visible .node { stroke-width: 3; stroke-dasharray: 5 3; }
+.argument-detail { padding: 1rem 1.1rem; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 8px 8px 0; }
+.argument-detail h3 { margin: 0.1rem 0 0.5rem; font-size: 1rem; }
+.argument-detail .eyebrow { min-height: 0; padding: 0; font-size: 0.75rem; }
+.argument-detail p:last-child { margin-bottom: 0; }
+.learning .guide-extras { margin-top: 2rem; }
+.guide-disclosure { border-top: 1px solid var(--line); }
+.guide-disclosure > summary { padding: 0.85rem 0; font-size: 0.9rem; cursor: pointer; }
+.guide-disclosure > summary span { margin-left: 0.4rem; color: var(--muted); font-size: 0.78rem; }
+.disclosure-body { padding: 0.15rem 0 1rem; font-size: 0.92rem; }
+.guide-disclosure .feedback { margin: 0; padding: 0; border: none; }
+.guide-disclosure .feedback h2 { font-size: 1rem; }
+.guide-disclosure .feedback form { margin-top: 1rem; }
+.learning-tools { position: relative; margin-bottom: 0.5rem; }
+.learning-tools-toggle { display: inline-flex; gap: 0.5rem; align-items: center; padding: 0.25rem 0.55rem; color: var(--muted); font-size: 0.82rem; border: 0; background: none; }
+.learning-tools-toggle:hover { color: var(--ink); background: var(--user-bg); }
+.learning-tools-panel { position: absolute; left: 0; bottom: calc(100% + 0.5rem); z-index: 5; display: grid; min-width: 12rem; padding: 0.4rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.learning-tools-panel button { padding: 0.5rem 0.65rem; text-align: left; border: none; background: none; font-size: 0.88rem; }
+.learning-tools-panel button:hover:enabled { background: var(--accent-soft); }
 .tag {
   margin-left: 0.45rem;
   padding: 0.05rem 0.4rem;
@@ -384,6 +449,18 @@ form .primary { margin-top: 1.4rem; }
   background: var(--bg);
   border-radius: 5px;
 }
+
+.budget-status { position: relative; font-size: 0.8rem; }
+.budget-status > summary { list-style: none; cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0.35rem 0.5rem; border-radius: 6px; }
+.budget-status > summary::-webkit-details-marker { display: none; }
+.budget-status > summary:hover, .budget-status[open] > summary { color: var(--ink); background: var(--bg); }
+.budget-status > summary.budget-blocked { color: var(--danger); }
+.budget-panel { position: absolute; right: 0; top: calc(100% + 0.75rem); width: min(20rem, calc(100vw - 2rem)); padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.budget-panel h2 { font-size: 1rem; }
+.budget-panel p { margin: 0.4rem 0 0; }
+.budget-panel dl { margin: 0.9rem 0; }
+.budget-panel dl > div { display: flex; justify-content: space-between; gap: 1rem; margin: 0.4rem 0; }
+.budget-panel dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 .source-viewer {
   width: min(36rem, calc(100vw - 2rem));
@@ -409,7 +486,7 @@ form .primary { margin-top: 1.4rem; }
   .app-header { padding: 0.6rem 1rem; }
   .mock-banner { padding-inline: 1rem; }
   h1 { font-size: 1.55rem; }
-  .header-title, .panel-close, .panel-reopen { display: none; }
+  .header-title, .panel-close, .panel-reopen, .panel-focus { display: none; }
 
   .view-switch {
     flex: none;
@@ -426,15 +503,52 @@ form .primary { margin-top: 1.4rem; }
   .workspace { display: block; }
   .teacher, .artifact-panel, .workspace.panel-closed .artifact-panel { position: absolute; inset: 0; width: auto; }
   .workspace.panel-open .teacher { visibility: hidden; }
+  .workspace.artifact-focused .teacher { width: auto; }
   .artifact-panel { border-left: none; }
   .artifact-bar { padding-right: 0; }
   .artifact-tabs { padding: 0 0.5rem; }
 
   .chat-log { padding: 1rem 1rem 0.5rem; }
   .teacher .chat-form { padding: 0.5rem 1rem 0.75rem; }
-  .chat-empty { margin-top: 12vh; }
+  .chat-empty { margin-top: 1.5rem; }
   .learning, .quiz { padding: 1.25rem 1rem 2rem; }
-  .visual figcaption { padding: 0.75rem 1rem; }
+  .artifact-heading { padding-inline: 1rem; }
+  .artifact-title-row { flex-wrap: wrap; gap: 0.25rem; }
+  .artifact-count { display: none; }
+  .glossary-floating { right: 0.75rem; }
+  .workspace.panel-closed .glossary-floating { top: 0.75rem; }
+  .workspace.panel-closed .chat-log { padding-top: 3.5rem; }
+  .glossary-panel { width: min(25rem, calc(100vw - 1.5rem)); }
+}
+
+@media (pointer: coarse) {
+  .glossary button, .learning-tools > summary, .budget-status > summary { min-height: 44px; }
+}
+
+/* Animate only the changed control or newly revealed explanation. Closing stays
+ * immediate, and existing reading content keeps its position. */
+@media (prefers-reduced-motion: no-preference) {
+  .glossary-panel { animation: glossary-appear 140ms ease-out; }
+  .glossary-control {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  }
+  .argument-node .node {
+    transition: fill 120ms ease-out, stroke 120ms ease-out, stroke-width 120ms ease-out;
+  }
+  .quiz-option {
+    transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+  .quiz-feedback { animation: explanation-appear 150ms ease-out; }
+}
+
+@keyframes glossary-appear {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes explanation-appear {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 .visually-hidden {

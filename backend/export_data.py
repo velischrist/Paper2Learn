@@ -14,7 +14,7 @@ from app import storage
 
 
 def main() -> None:
-    storage.init()
+    storage.init(recover_interrupted=False)
     default = storage.data_dir() / "pilot-export.json"
     output = Path(sys.argv[1]) if len(sys.argv) > 1 else default
     sessions = storage.export_sessions()

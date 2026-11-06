@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { answerQuiz, Quiz, QuizQuestion } from "../api";
+import SafeMarkdown from "./SafeMarkdown";
 import SourceLinks from "./SourceLinks";
 
 type Props = {
@@ -21,7 +22,8 @@ function Feedback({ question }: { question: QuizQuestion }) {
   if (!question.finished) return <p className="quiz-feedback">Not quite. Try once more.</p>;
   return (
     <p className="quiz-feedback">
-      <strong>{last.correct ? "Correct." : "Not this time."}</strong> {question.explanation}
+      <strong>{last.correct ? "Correct." : "Not this time."}</strong>{" "}
+      <SafeMarkdown text={question.explanation ?? ""} inline />
     </p>
   );
 }
@@ -48,11 +50,10 @@ export default function QuizCard({ sessionId, quiz, onChange, onOpenSource }: Pr
 
   return (
     <section className="quiz" aria-label={quiz.title}>
-      <h3>{quiz.title}</h3>
       {quiz.questions.map((question, number) => (
         <div className="quiz-question" key={question.id}>
           <p className="quiz-prompt">
-            {number + 1}. {question.prompt}
+            {number + 1}. <SafeMarkdown text={question.prompt} inline />
           </p>
           {question.options.map((option, index) => (
             <button
@@ -65,10 +66,12 @@ export default function QuizCard({ sessionId, quiz, onChange, onOpenSource }: Pr
               }
               onClick={() => answer(question, index)}
             >
-              {option}
+              <SafeMarkdown text={option} inline interactive={false} />
             </button>
           ))}
-          <Feedback question={question} />
+          <div className="quiz-result" aria-live="polite" aria-atomic="true">
+            <Feedback key={question.attempts.length} question={question} />
+          </div>
           {question.finished && (
             <SourceLinks ids={question.source_ids} onOpen={onOpenSource} />
           )}

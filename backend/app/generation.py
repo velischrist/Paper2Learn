@@ -10,7 +10,7 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, ValidationError
 
-from . import models, visuals
+from . import budget, models, visuals
 from .schemas import (
     ArgumentEdge,
     ArgumentNode,
@@ -168,7 +168,7 @@ def build_quiz(draft: QuizDraft) -> Quiz:
 
 def describe_failure(exc: Exception) -> str:
     """Turn an exception into a safe, actionable message for the learner."""
-    if isinstance(exc, GenerationError):
+    if isinstance(exc, (GenerationError, budget.BudgetError)):
         return str(exc)
     status = getattr(exc, "status_code", None)
     messages = {

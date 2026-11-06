@@ -4,6 +4,8 @@ The paper is supplied as passages. Each begins with a passage ID and PDF page, s
 
 Write in plain language. Define or avoid jargon. Do not overstate the paper's results.
 
+When mathematical notation helps the explanation, use LaTeX: `$...$` inline or `$$...$$` for a standalone equation. The guide text, glossary definitions, and argument-map node and edge labels support it. Explain unfamiliar symbols in words, keep map labels concise, and leave the paper title and glossary term names as plain text. Keep math outside code spans and escape LaTeX backslashes in the JSON response.
+
 Produce:
 
 - `paper_title`: the paper's title as printed.

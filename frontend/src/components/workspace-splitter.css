@@ -1,0 +1,46 @@
+/* Overlay the existing column boundary; the handle consumes no reading space. */
+.workspace > .workspace-splitter {
+  position: absolute;
+  inset-block: 0;
+  left: calc(100% - var(--panel-width));
+  width: 10px;
+  transform: translateX(-50%);
+  z-index: 12;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.workspace > .workspace-splitter::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 4px;
+  width: 2px;
+  background: transparent;
+}
+.workspace > .workspace-splitter:hover::before,
+.workspace > .workspace-splitter:focus-visible::before,
+.workspace.is-resizing > .workspace-splitter::before {
+  background: var(--accent);
+}
+.workspace > .workspace-splitter:focus-visible { outline: none; }
+.workspace > .workspace-splitter:focus-visible::before {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.workspace.panel-closed > .workspace-splitter,
+.workspace.artifact-focused > .workspace-splitter,
+.workspace > .workspace-splitter[hidden] { display: none; }
+.workspace.is-resizing iframe { pointer-events: none !important; }
+body.workspace-resizing,
+body.workspace-resizing * { cursor: col-resize !important; user-select: none !important; }
+.workspace-resize-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+@media (max-width: 860px) {
+  .workspace > .workspace-splitter { display: none; }
+}

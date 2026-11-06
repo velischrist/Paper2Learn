@@ -1,9 +1,12 @@
 import json
+import sys
 
 import pytest
 from langchain_core.messages import AIMessage
 
 from app import storage
+from app.schemas import Guide
+from export_data import main as export_data
 from tests.conftest import make_pdf, named_tool_call, valid_guide_payload
 from tests.test_artifacts import (
     SECRET_EXPLANATION,
@@ -99,6 +102,28 @@ def test_export_has_attempts_in_order_but_no_private_content(
     assert "PRIVATE-BACKGROUND" not in text
     assert "Quiz me" not in text
     assert "Your quiz is ready" not in text
+
+
+def test_export_does_not_interrupt_active_guide_or_reply(
+    client, session_id, tmp_path, monkeypatch
+):
+    paper = storage.get_paper(session_id)
+    preparing = storage.create_session(
+        "another.pdf", b"mock PDF", paper.page_count, paper.passages, "", True
+    )
+    storage.add_user_message(session_id, "in-progress", "Explain the result.")
+    output = tmp_path / "pilot.json"
+    monkeypatch.setattr(sys, "argv", ["export_data.py", str(output)])
+
+    export_data()
+
+    assert len(json.loads(output.read_text())["sessions"]) == 2
+    assert storage.get_session(preparing).status == "preparing"
+    assert storage.get_session(session_id).chat_status == "thinking"
+    storage.save_guide(preparing, Guide.model_validate(valid_guide_payload()))
+    storage.save_reply(session_id, "The answer can still finish.", None)
+    assert storage.get_session(preparing).status == "ready"
+    assert storage.get_session(session_id).messages[-1].content == "The answer can still finish."
 
 
 def test_teacher_sees_finished_results_but_not_unfinished_answers(

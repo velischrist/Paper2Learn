@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import generation, ingestion, metrics, models, storage, teacher, visuals
+from . import budget, generation, ingestion, metrics, models, storage, teacher, visuals
 from .schemas import (
     Feedback,
     MessageRequest,
@@ -28,6 +28,17 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Paper2Learn", lifespan=lifespan)
+
+
+@app.get("/budget")
+def get_budget(session_id: str | None = None) -> dict:
+    """Local accounting only. Reading this never calls a model or OpenRouter."""
+    if session_id is not None:
+        require_session(session_id)
+    try:
+        return {**budget.status(session_id), "mock": models.mock_enabled()}
+    except budget.BudgetError as exc:
+        raise HTTPException(503, str(exc)) from exc
 
 
 def prepare_guide(session_id: str) -> None:
@@ -126,7 +137,12 @@ def send_message(
         raise HTTPException(409, "The guide isn't ready yet.")
     require_model_config()
 
-    outcome = storage.add_user_message(session_id, request.request_id, content)
+    try:
+        outcome = storage.add_user_message(
+            session_id, request.request_id, content, request.context
+        )
+    except storage.ContextNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
     if outcome == "busy":
         raise HTTPException(409, "The teacher is still answering.")
     if outcome == "added":
@@ -148,7 +164,7 @@ def retry_message(session_id: str, tasks: BackgroundTasks) -> SessionView:
 def get_artifact(session_id: str, artifact_id: str) -> PublicVisual | PublicQuiz:
     artifact = storage.get_public_artifact(session_id, artifact_id)
     if artifact is None:
-        raise HTTPException(404, "Artifact not found.")
+        raise HTTPException(404, "Visual or quiz not found.")
     return artifact
 
 

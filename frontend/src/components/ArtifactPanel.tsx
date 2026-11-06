@@ -7,9 +7,11 @@ type Props = {
   active: string;
   onSelect: (id: string) => void;
   onClose: () => void;
+  focused: boolean;
+  onToggleFocus: () => void;
 };
 
-export default function ArtifactPanel({ tabs, active, onSelect, onClose }: Props) {
+export default function ArtifactPanel({ tabs, active, onSelect, onClose, focused, onToggleFocus }: Props) {
   // A tab mounts when first opened and then stays, so that switching away doesn't
   // reset a running visual, the PDF, or a scroll position.
   const opened = useRef(new Set<string>());
@@ -39,12 +41,12 @@ export default function ArtifactPanel({ tabs, active, onSelect, onClose }: Props
   };
 
   return (
-    <aside className="artifact-panel" aria-label="Artifacts">
+    <aside id="artifact-panel" className="artifact-panel" aria-label="Learning panel">
       <div className="artifact-bar">
         <div
           className="artifact-tabs"
           role="tablist"
-          aria-label="Artifacts"
+          aria-label="Learning panel"
           onKeyDown={onKeyDown}
           ref={list}
         >
@@ -64,7 +66,18 @@ export default function ArtifactPanel({ tabs, active, onSelect, onClose }: Props
             </button>
           ))}
         </div>
-        <button className="icon-button panel-close" aria-label="Close artifacts" onClick={onClose}>
+        <button
+          className="icon-button panel-focus"
+          aria-label={focused ? "Exit focus" : "Focus learning panel"}
+          aria-pressed={focused}
+          title={focused ? "Return to chat and learning panel" : "Give the learning panel more room"}
+          onClick={onToggleFocus}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={focused ? "M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" : "M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5"} />
+          </svg>
+        </button>
+        <button className="icon-button panel-close" aria-label="Close learning panel" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>

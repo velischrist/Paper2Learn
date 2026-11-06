@@ -4,4 +4,6 @@ Be faithful to the paper. If something is an illustration rather than the paper'
 
 Your `html` is the page body, including any `<style>` and `<script>` tags. Keep it short, around 60 lines. It runs in a sandbox with no network, storage, or dialogs, in a panel about 700 pixels wide that may be narrower. D3 v7 is loaded as `d3`. It will be run automatically, and any errors will be sent back to you.
 
-Also give a short `title` and a one sentence `caption` saying what to notice.
+When mathematical notation helps explain the concept, typeset it with LaTeX: `$...$` inline or `$$...$$` on its own line. KaTeX is already provided, with no imports needed. Math in HTML text renders automatically, including after controls update it; `window.renderMath(element)` is also available for immediate rendering. Put math in HTML labels, or HTML inside SVG `<foreignObject>`, rather than SVG `<text>` or canvas. Leave enough room for fractions and narrow panels. Keep code literal and explain unfamiliar symbols in words.
+
+Also give a short plain-text `title` and a one sentence `caption` saying what to notice. The caption supports Markdown and LaTeX. Preserve LaTeX backslashes through JSON escaping and, if constructing text in JavaScript, through JavaScript string escaping too (or use `String.raw`).

@@ -106,7 +106,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <AppHeader mock={session?.mock} onHome={startOver} />
+      <AppHeader mock={session?.mock} sessionId={session?.id} onHome={startOver} />
 
       {!sessionId && <UploadForm onCreated={showSession} />}
 

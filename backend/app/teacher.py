@@ -1,5 +1,6 @@
 """The teaching agent and its tools."""
 
+import json
 import logging
 import math
 import re
@@ -89,7 +90,7 @@ def read_paper_sections(
 def create_visualization(
     runtime: ToolRuntime[TeacherContext], concept: str, revise_visual_id: str = ""
 ) -> str:
-    """Have a specialist build a visual as code. It opens in the artifact panel.
+    """Have a specialist build a visual as code. It opens in the learning panel.
 
     Args:
         concept: A brief for the specialist: what to show, and what this learner finds
@@ -115,7 +116,7 @@ def create_visualization(
 
 @tool
 def create_quiz(runtime: ToolRuntime[TeacherContext], learning_objective: str) -> str:
-    """Create a three-question practice quiz. It opens in the artifact panel.
+    """Create a three-question practice quiz. It opens in the learning panel.
 
     Args:
         learning_objective: What the quiz checks, such as "why attention is scaled".
@@ -186,6 +187,69 @@ def clean_citations(text: str, paper: Paper) -> str:
     return CITATION.sub(replace, text).strip()
 
 
+def contextual_message(session: SessionView, message: str) -> str:
+    """Attach safe selected content to this turn and its checkpointed history."""
+    latest = next(
+        (entry for entry in reversed(session.messages) if entry.role == "user"), None
+    )
+    selected = latest.context if latest else None
+    if selected is None:
+        return message
+
+    content = selected.model_dump()
+    if selected.kind == "visual":
+        visual = next(
+            (visual for visual in session.visuals if visual.id == selected.id), None
+        )
+        if visual is None:
+            raise GenerationError(
+                "The selected visual is no longer available. "
+                "Clear the selection and send a new message."
+            )
+        content["caption"] = visual.caption
+    elif selected.kind == "quiz":
+        quiz = next(
+            (quiz for quiz in session.quizzes if quiz.id == selected.id), None
+        )
+        if quiz is None:
+            raise GenerationError(
+                "The selected quiz is no longer available. "
+                "Clear the selection and send a new message."
+            )
+        questions = []
+        for question in quiz.questions:
+            public = {
+                "id": question.id,
+                "prompt": question.prompt,
+                "options": question.options,
+                "finished": question.finished,
+            }
+            if question.finished:
+                public.update(
+                    correct_option=question.correct_option,
+                    explanation=question.explanation,
+                )
+            questions.append(public)
+        content["questions"] = questions
+    else:
+        nodes = session.guide.argument_nodes if session.guide else []
+        node = next((node for node in nodes if node.id == selected.id), None)
+        if node is None:
+            raise GenerationError(
+                "The selected argument step is no longer available. "
+                "Clear the selection and send a new message."
+            )
+        content["detail"] = node.detail
+
+    # Escape delimiters in generated labels so they remain data inside the block.
+    encoded = (
+        json.dumps(content, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
+    return f"<selected_content>\n{encoded}\n</selected_content>\n\nLearner request:\n{message}"
+
+
 def run_turn(
     session: SessionView, paper: Paper, message: str, checkpoint_id: str | None
 ) -> tuple[str, str | None]:
@@ -219,7 +283,7 @@ def run_turn(
         start = {**thread, "checkpoint_id": checkpoint_id} if checkpoint_id else thread
         try:
             result = agent.invoke(
-                {"messages": [HumanMessage(message)]},
+                {"messages": [HumanMessage(contextual_message(session, message))]},
                 config={"configurable": start, "recursion_limit": RECURSION_LIMIT},
                 context=TeacherContext(session=session, paper=paper),
             )
