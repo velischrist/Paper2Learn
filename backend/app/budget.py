@@ -320,6 +320,10 @@ def prepare_request(messages: list[dict], parameters: dict) -> tuple[str, dict]:
     input_bound = 2 * len(serialized.encode("utf-8")) + 4096
     required = {key for key in ("tools", "response_format", "reasoning") if key in params}
     required.add("max_tokens")
+    # OpenRouter routes json_schema only to endpoints with structured outputs;
+    # pinning one without it fails with "No endpoints found".
+    if (params.get("response_format") or {}).get("type") == "json_schema":
+        required.add("structured_outputs")
     choices = []
     for price in model_prices(model):
         if not required <= price.parameters:
