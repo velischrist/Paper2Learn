@@ -1,0 +1,54 @@
+<style>
+  .oracle { max-width: 620px; margin: auto; font: 16px/1.45 system-ui; overflow-wrap: anywhere; }
+  .oracle label { display: block; margin: 10px 0; }
+  .oracle input[type=range] { width: 100%; max-width: 280px; }
+  .oracle button, .oracle select { max-width: 100%; font: inherit; }
+  .oracle svg { display: block; width: 100%; height: auto; }
+  .oracle fieldset { min-width: 0; margin: 12px 0; }
+</style>
+<section class="oracle">
+  <h2>A toy affine transform</h2>
+  <p>Multiply the input by two, then add one: $y = 2x + 1$.</p>
+  <p>The multiplier determines how much the output changes. The constant is the output at zero.</p>
+  <button id="reset" type="button">Set input to one</button>
+  <label>Input x <input id="input" type="range" min="0" max="4" step="1" value="2"></label>
+  <p id="calculation" aria-live="polite"></p>
+  <svg viewBox="0 0 300 65" role="img" aria-label="Output magnitude, from zero to nine">
+    <rect x="0" y="10" width="270" height="25" fill="#e2e8f0"/>
+    <rect id="bar" x="0" y="10" width="150" height="25" fill="#2563eb"/>
+    <text x="0" y="57">0</text><text x="260" y="57">9</text>
+  </svg>
+  <label><input id="details" type="checkbox"> Show the two calculation steps</label>
+  <p id="steps" hidden></p>
+  <fieldset><legend>Optional label for the input</legend>
+    <label><input type="radio" name="unit" value="items"> Items</label>
+    <label><input type="radio" name="unit" value="steps"> Steps</label>
+  </fieldset>
+  <p id="unit-label">Input label: unspecified</p>
+  <label>Explanation <select id="format"><option>Compact</option><option selected>Detailed</option><option>Formula</option></select></label>
+  <p id="explanation"></p>
+  <p>This synthetic mathematical example is not evidence about any real population.</p>
+</section>
+<script>
+(() => {
+  const input = document.getElementById('input');
+  function update() {
+    const x = Number(input.value), y = 2 * x + 1;
+    document.getElementById('calculation').textContent = `x = ${x}; y = 2 × ${x} + 1 = ${y}`;
+    document.getElementById('bar').setAttribute('width', String(y * 30));
+    const steps = document.getElementById('steps');
+    steps.hidden = !document.getElementById('details').checked;
+    steps.textContent = `First double ${x} to get ${2*x}; then add one to get ${y}.`;
+    const unit = document.querySelector('input[name=unit]:checked');
+    document.getElementById('unit-label').textContent = `Input label: ${unit ? unit.value : 'unspecified'}`;
+    const format = document.getElementById('format').value;
+    document.getElementById('explanation').textContent = format === 'Compact' ? 'Double, then add one.' :
+      format === 'Formula' ? 'y = 2x + 1' : 'Each extra input unit adds two output units. At zero input, the output is one.';
+  }
+  document.getElementById('reset').addEventListener('click', () => { input.value = '1'; update(); });
+  document.querySelectorAll('input,select').forEach(el => {
+    el.addEventListener('input', update); el.addEventListener('change', update);
+  });
+  update();
+})();
+</script>

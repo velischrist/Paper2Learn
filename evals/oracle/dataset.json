@@ -1,0 +1,13 @@
+{
+  "fixture": true,
+  "cases": [{
+    "id": "oracle-affine-transform",
+    "paper": {
+      "id": "oracle-affine-transform", "filename": "Synthetic affine-transform reference",
+      "file_path": "", "page_count": 1,
+      "passages": [{"id": "p1", "page": 1, "text": "This synthetic reference defines y = 2x + 1 for inputs x from 0 to 4. Increasing x by one increases y by two. At x = 2, y = 5. The constant 1 is the output at x = 0. This is a mathematical example, not evidence about any real population."}]
+    },
+    "background": "A reader comfortable with addition and multiplication.",
+    "objective": "Explain the multiplier and constant in y = 2x + 1, compute an example, and distinguish this toy rule from empirical evidence."
+  }]
+}

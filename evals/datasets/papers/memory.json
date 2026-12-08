@@ -1,0 +1,13 @@
+{
+  "id": "memory",
+  "filename": "Synthetic memory experiment",
+  "file_path": "",
+  "page_count": 1,
+  "passages": [
+    {
+      "id": "p1-1",
+      "page": 1,
+      "text": "The synthetic study compared spaced practice with one long practice session. Participants assigned to spaced practice recalled more words after seven days. The study measured recall, not general intelligence."
+    }
+  ]
+}

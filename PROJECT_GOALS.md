@@ -59,4 +59,16 @@ On December 8, 2026, the user approved four more tools, each a teacher tool that
 
 ---
 
+On December 5, 2026, the user clarified that the standalone quiz and visualization comparison in `evals/` must be fully automated. Use programmatic validity/rendering checks and LLM rubric judgments grounded in the source papers, with no human ratings, reference-review approval, or manual evaluation requirement. Screenshots are diagnostic artifacts; the text-only judge does not assess rendered aesthetics. This artifact benchmark is separate from the broader project's user-study goal above.
+
+The user subsequently chose Harbor for these evaluations. Use Harbor for experiment execution and results, reuse the quiz checks, browser checks, and LLM rubrics, preserve the shared cumulative budget, and remove custom infrastructure that Harbor replaces. The integration uses local external-agent and custom-verifier workers so all paid calls retain the existing app ledger; no human evaluation is introduced.
+
+The selected three-paper pilot is *Attention Is All You Need*, *GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning*, and *ReAct: Synergizing Reasoning and Acting in Language Models*, with two learning objectives each. Share pinned sources, case definitions, and reproducible preparation with teammates through the repository. Downloading and preparing these inputs is authorized; paid benchmark execution is deferred.
+
+The user subsequently selected Claude Sonnet 5.5 for every eval model role and accepted approximately $5.39 in estimated new pilot charges. Keep the full-paper cases. This supersedes Opus for quiz evaluation; it does not change the application's model choices. The estimate is not a guaranteed cost ceiling or authorization for arbitrary additional spending. The exact cumulative cap and reservation headroom must be settled before paid execution; do not discard earlier charges or unresolved reservations.
+
+The user then explicitly approved raising the shared cumulative cap to **$10** and running both paid evals. This supersedes the earlier $5 cap. Preserve all earlier charges and unresolved reservations, enforce the $10 cap, and report the pilot results and actual confirmed spending.
+
+---
+
 Saved from the project description supplied by the user on November 3, 2026. This file is the durable reference for the project's purpose and goals; update it when the user explicitly changes those goals.

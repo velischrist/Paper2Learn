@@ -286,6 +286,19 @@ def test_payload_includes_history_schema_and_tools_in_reservation(monkeypatch):
     assert guarded["provider"]["max_price"]["request"] == "0"
 
 
+def test_json_schema_request_skips_equally_priced_endpoint_without_structured_outputs(monkeypatch):
+    no_schema = endpoint(tag="a-provider", supported_parameters=["max_tokens", "tools", "response_format"])
+    monkeypatch.setattr(budget, "model_prices", lambda model: [budget.parse_price(no_schema),
+                                                               budget.parse_price(endpoint())])
+    params = {"model": "test/model", "max_tokens": 100,
+              "response_format": {"type": "json_schema", "json_schema": {"schema": {}}}}
+    _, guarded = budget.prepare_request([{"role": "user", "content": "hello"}], params)
+    assert guarded["provider"]["only"] == ["test-provider/exact-endpoint"]
+    _, plain = budget.prepare_request([{"role": "user", "content": "hello"}],
+                                      {"model": "test/model", "max_tokens": 100})
+    assert plain["provider"]["only"] == ["a-provider"]
+
+
 @pytest.mark.parametrize("extra", [{"plugins": [{"id": "web"}]}, {"n": 2}, {"stream": True}, {"max_tokens": None}, {"model": "openrouter/auto:online"}])
 def test_unsupported_request_cannot_send_or_reserve(monkeypatch, extra):
     monkeypatch.setattr(budget, "model_prices", lambda _: pytest.fail("No pricing lookup needed"))

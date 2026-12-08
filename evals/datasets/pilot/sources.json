@@ -1,0 +1,40 @@
+{
+  "papers": [
+    {
+      "id": "attention",
+      "title": "Attention Is All You Need",
+      "authors": "Ashish Vaswani et al.",
+      "version": "1706.03762v7",
+      "source": "https://arxiv.org/abs/1706.03762v7",
+      "pdf_url": "https://arxiv.org/pdf/1706.03762v7",
+      "license": "https://arxiv.org/licenses/nonexclusive-distrib/1.0/",
+      "pages": 15,
+      "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697",
+      "passages_sha256": "b8c079c765656282fe6a840cc79175b3808933cf522cca478ce8ba3120f27229"
+    },
+    {
+      "id": "gepa",
+      "title": "GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning",
+      "authors": "Lakshya A Agrawal et al.",
+      "version": "2507.19457v2",
+      "source": "https://arxiv.org/abs/2507.19457v2",
+      "pdf_url": "https://arxiv.org/pdf/2507.19457v2",
+      "license": "https://arxiv.org/licenses/nonexclusive-distrib/1.0/",
+      "pages": 96,
+      "sha256": "ab3a5139bac83f192ad67529368d77b84b0d807e95a8e4fd0daa8d45fd046bec",
+      "passages_sha256": "fcc07e18966ecff6fb50ac608a9081cacaa3bfe83aa033ec83e2b830742f6cb4"
+    },
+    {
+      "id": "react",
+      "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+      "authors": "Shunyu Yao et al.",
+      "version": "2210.03629v3",
+      "source": "https://arxiv.org/abs/2210.03629v3",
+      "pdf_url": "https://arxiv.org/pdf/2210.03629v3",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "pages": 33,
+      "sha256": "f285b0971ae4a790e402fb93966bed3adde2cf0a04977d08b2b40d6ab0cace69",
+      "passages_sha256": "b4b81a019b95b6bef7c84bd32765153fe49727b555b3b9b84d382ab3f65be5b5"
+    }
+  ]
+}

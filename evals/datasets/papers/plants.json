@@ -1,0 +1,13 @@
+{
+  "id": "plants",
+  "filename": "Synthetic plant experiment",
+  "file_path": "",
+  "page_count": 1,
+  "passages": [
+    {
+      "id": "p1-1",
+      "page": 1,
+      "text": "In a synthetic greenhouse experiment, plants randomly assigned to additional light grew taller over two weeks. Water and soil were held constant. The experiment did not measure fruit yield."
+    }
+  ]
+}

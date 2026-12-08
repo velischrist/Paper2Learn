@@ -119,6 +119,13 @@ In the export, `attempt: 1` is a learner's first try, which is the fairer measur
 
 ## Tests
 
+For the separate quiz and visualization comparison against a plain LLM, see
+[`evals/README.md`](evals/README.md). Harbor runs both systems and collects results;
+the evals reuse the quiz checks, browser checks, and LLM rubrics. Install the
+optional `eval` dependency group to run the free synthetic demo or export a real
+dataset. Paid evals share the app's existing cumulative budget. No human-rating
+or approval step is required.
+
 ```sh
 # Backend, with fake model responses and a real headless browser for visual checks
 cd backend && uv run pytest

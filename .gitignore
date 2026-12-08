@@ -5,6 +5,9 @@
 
 # Local data: uploaded PDFs and the SQLite database
 backend/data/
+evals/results/
+# Downloaded PDFs and extracted text; shared manifests/cases live in datasets/pilot/.
+evals/datasets/local/
 
 # Python
 __pycache__/
