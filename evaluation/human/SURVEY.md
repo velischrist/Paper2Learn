@@ -1,0 +1,57 @@
+# Human pilot questionnaire
+
+Custom brief feedback for a small pilot, not a validated scale. Each participant studies one paper with a basic paper chatbot and the other with Paper2Learn. Both papers are in computer science. Background, quiz, and survey responses may be skipped. Consent is required to begin; quotation permission is a separate optional choice.
+
+The consent notice describes both learning approaches and states: “We do not record audio or video.” Both chatbots send the paper, chat messages, and any learner background supplied there to OpenRouter and its model providers. The study questionnaire itself does not use a model.
+
+## Before the first paper
+
+- “Which area best describes your background?” Computer science / AI, No technical background, Another background, or Prefer not to answer. No name or email.
+- “Computer science / AI experience”: None, Introductory exposure, Coursework or regular use, Advanced study or work, or Prefer not to answer.
+- “How often do you use AI tools to learn?” Never, Occasionally, Weekly, Daily or almost daily, or Prefer not to answer.
+- Optional permission to use deidentified quotations in the course report or presentation.
+
+## Before each paper
+
+1. “How familiar are you with this paper's topic?” 0 Not at all; 1 Heard of it; 2 Know some basics; 3 Fairly familiar; 4 Very familiar.
+2. “Have you read this paper before?” No / Yes / Not sure.
+3. “How confident are you that you can explain this paper's main idea?” 1 Not at all confident; 2 Slightly confident; 3 Moderately confident; 4 Very confident; 5 Extremely confident.
+
+Then four held-out multiple-choice questions from [study.json](study.json), each with four choices plus “I don't know” and skip options. These four questions are repeated after learning. Four additional application questions are withheld until after the repeated postquiz is submitted; they are not in the prequiz. Answers and scores remain hidden during the study.
+
+## After each paper
+
+With learning tools, the paper, and notes closed, answer the same four questions as before. Submit those answers, then complete a separate **Apply what you learned** page with four new multiple-choice scenarios. The new questions require applying ideas to unfamiliar situations and interpreting research evidence. They use the same four choices, “I don't know,” and skip options. Both learning approaches use the identical assessment for a given paper.
+
+The repeated-question change is scored out of four; the application score is separately scored out of four and has no pretest. New application questions do not eliminate the influence of having seen the prequiz. The complete study now has 24 quiz responses per participant: (4 pre + 4 repeated post + 4 new application) × 2 papers. Allow about 45–55 minutes overall.
+
+Then answer the same five software-feedback questions for either learning approach. The interface names the approach just used.
+
+| Question | Scale |
+| --- | --- |
+| How confident are you that you can explain this paper's main idea? | 1 Not at all confident; 2 Slightly confident; 3 Moderately confident; 4 Very confident; 5 Extremely confident |
+| How clear was the learning material? | 1 Very unclear; 2 Somewhat unclear; 3 Neither clear nor unclear; 4 Somewhat clear; 5 Very clear |
+| How easy was it to find the information you needed? | 1 Very difficult; 2 Somewhat difficult; 3 Neither difficult nor easy; 4 Somewhat easy; 5 Very easy |
+| How enjoyable was this experience? | 1 Not at all enjoyable; 2 Slightly enjoyable; 3 Moderately enjoyable; 4 Very enjoyable; 5 Extremely enjoyable |
+| How likely are you to use this learning approach for another unfamiliar paper? | 1 Very unlikely; 2 Somewhat unlikely; 3 Neither likely nor unlikely; 4 Somewhat likely; 5 Very likely |
+
+The interface labels intermediate choices. Each rating can be skipped / left unanswered if unable to judge. Missing is not neutral or zero.
+
+- “Which features did you use?” For the paper chatbot: Conversation with the chatbot, Original paper / PDF. For Paper2Learn: Paper guide, Conversation with the chatbot, Glossary, Visualizations, Practice quizzes, Original paper / PDF. Select any or none.
+- “Which feature helped you most?” A used feature or “None / not sure.” This is perceived usefulness, not evidence of a feature's causal learning contribution.
+- “Was anything confusing or possibly incorrect? Give an example.” Optional free text; reported errors need source checking.
+- “What would you change about this learning approach?” Optional free text, with identical wording for both approaches.
+
+## After both papers
+
+- “Which approach would you choose for another unfamiliar paper?” Paper2Learn / Paper chatbot / No preference / Not sure / Prefer not to answer.
+- “Why? What worked differently across the two approaches?” Optional free text.
+- “What one change would most improve either learning approach?” Optional free text.
+
+All three are optional. Preference is self-reported and can depend on the different papers as well as the learning approach. A pilot of four or six participants is too small for reliable subgroup or causal claims.
+
+## Facilitator observations
+
+Record interruptions and an explanation for ending learning early. Note concrete errors, waiting, navigation trouble, help provided, and recovery. Separate observed behavior from inferred feelings. Honor the quotation preference before using a comment in a presentation.
+
+The app's existing clarity/enjoyment feedback form is separate. Use this instrument for the study rather than asking participants to complete duplicate forms.

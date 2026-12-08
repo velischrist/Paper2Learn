@@ -1,0 +1,481 @@
+{
+  "title": "Paper2Learn learning study",
+  "version": "pilot-2026-12-08-cs-chat-baseline-v4-draft",
+  "learning_seconds": 600,
+  "assignments": {
+    "P01": [
+      {
+        "paper_id": "attention",
+        "condition": "baseline"
+      },
+      {
+        "paper_id": "resnet",
+        "condition": "paper2learn"
+      }
+    ],
+    "P02": [
+      {
+        "paper_id": "attention",
+        "condition": "paper2learn"
+      },
+      {
+        "paper_id": "resnet",
+        "condition": "baseline"
+      }
+    ],
+    "P03": [
+      {
+        "paper_id": "resnet",
+        "condition": "baseline"
+      },
+      {
+        "paper_id": "attention",
+        "condition": "paper2learn"
+      }
+    ],
+    "P04": [
+      {
+        "paper_id": "resnet",
+        "condition": "paper2learn"
+      },
+      {
+        "paper_id": "attention",
+        "condition": "baseline"
+      }
+    ]
+  },
+  "papers": [
+    {
+      "id": "attention",
+      "title": "Attention Is All You Need",
+      "source_url": "https://arxiv.org/pdf/1706.03762",
+      "reviewed": false,
+      "questions": [
+        {
+          "id": "attention_problem",
+          "concept": "Research problem",
+          "prompt": "Why did the authors seek an alternative to recurrent sequence models?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Recurrence prevented reusing learned weights across token positions."
+            },
+            {
+              "id": "b",
+              "text": "Recurrence made each position depend on earlier computation steps."
+            },
+            {
+              "id": "c",
+              "text": "Recurrence required fixed-length inputs rather than varying sentences."
+            },
+            {
+              "id": "d",
+              "text": "Recurrence preserved word order but could not learn word meaning."
+            }
+          ],
+          "answer": "b",
+          "source_note": "Vaswani et al., Section 1: recurrence forces sequential computation within an example. Source: https://arxiv.org/html/1706.03762v7#S1"
+        },
+        {
+          "id": "attention_mechanism",
+          "concept": "Mechanism",
+          "prompt": "How does self-attention build a token's representation?",
+          "options": [
+            {
+              "id": "a",
+              "text": "It averages token information using equal, fixed weights."
+            },
+            {
+              "id": "b",
+              "text": "It carries a hidden state through tokens in sequence."
+            },
+            {
+              "id": "c",
+              "text": "It combines only nearby tokens within a fixed window."
+            },
+            {
+              "id": "d",
+              "text": "It combines token information using computed relevance weights."
+            }
+          ],
+          "answer": "d",
+          "source_note": "Sections 3.2 and 3.2.3: attention weights values; self-attention draws queries, keys, and values from the same sequence. Source: https://arxiv.org/html/1706.03762v7#S3.SS2"
+        },
+        {
+          "id": "attention_result",
+          "concept": "Evidence",
+          "prompt": "Which combination of results did the authors report in their translation experiments?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Strong translation scores with comparatively low training computation."
+            },
+            {
+              "id": "b",
+              "text": "Lower translation scores in exchange for lower training computation."
+            },
+            {
+              "id": "c",
+              "text": "Strong translation scores requiring much greater training computation."
+            },
+            {
+              "id": "d",
+              "text": "Unchanged translation scores, with benefits limited to model size."
+            }
+          ],
+          "answer": "a",
+          "source_note": "Section 6.1, Table 2 compares BLEU and estimated training computation on two translation benchmarks. Source: https://arxiv.org/html/1706.03762v7#S6.SS1"
+        },
+        {
+          "id": "attention_limitation",
+          "concept": "Limitation / transfer",
+          "prompt": "Suppose positional encodings are removed from the Transformer encoder, with no other position information added. What information can its self-attention no longer directly use?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Information about which words occur in the input sentence."
+            },
+            {
+              "id": "b",
+              "text": "Information about learned relationships between different word meanings."
+            },
+            {
+              "id": "c",
+              "text": "Information about the actual order of words in the sentence."
+            },
+            {
+              "id": "d",
+              "text": "Information about which learned parameters to use for attention."
+            }
+          ],
+          "answer": "c",
+          "source_note": "Vaswani et al., Sections 3.1, 3.2.3, 3.3, and 3.5: encoder self-attention is unmasked, feed-forward operations act identically at each position, and positional encodings supply sequence-position information. Removing them leaves token content but no encoding of actual input order; this question does not concern the causally masked decoder. Source: https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ],
+      "application_questions": [
+        {
+          "id": "attention_application_distance",
+          "concept": "Application: mechanism consequence",
+          "prompt": "An encoder needs to connect a word near the end of a sentence with a relevant word near its beginning. What does full self-attention allow in one layer?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Combine information directly between those distant positions."
+            },
+            {
+              "id": "b",
+              "text": "Pass information through every intervening word in sequence."
+            },
+            {
+              "id": "c",
+              "text": "Exchange information only within a fixed nearby window."
+            },
+            {
+              "id": "d",
+              "text": "Use the distant word only after reversing the sentence."
+            }
+          ],
+          "answer": "a",
+          "source_note": "Authored scenario, not an experiment reported in the paper. Vaswani et al., Sections 3.2.3 and 4/Table 1: an encoder position can attend to every input position, giving a direct path between distant positions within a full self-attention layer. This is a capability, not a guarantee that the learned weights will select the relevant word. Source: https://arxiv.org/html/1706.03762v7#S4"
+        },
+        {
+          "id": "attention_application_mask",
+          "concept": "Application: architecture constraint",
+          "prompt": "During training, a translation decoder is allowed to see later words in the correct output sentence. Why would this be a problem when it later generates a new translation?",
+          "options": [
+            {
+              "id": "a",
+              "text": "It would have to read the source sentence in reverse during generation."
+            },
+            {
+              "id": "b",
+              "text": "It would lose access to the source sentence whenever an output word is generated."
+            },
+            {
+              "id": "c",
+              "text": "It could rely on output words that are not yet available during generation."
+            },
+            {
+              "id": "d",
+              "text": "It would have to use the same attention weights for every generated word."
+            }
+          ],
+          "answer": "c",
+          "source_note": "Authored implementation scenario. Sections 3 and 3.1-3.2.3: generation is autoregressive; shifted outputs and masking prevent access to subsequent target positions during training. Source words can remain available through encoder-decoder attention. Source: https://arxiv.org/html/1706.03762v7#S3.SS1"
+        },
+        {
+          "id": "attention_application_tradeoff",
+          "concept": "Application: interpreting a new result",
+          "prompt": "On a new translation task, a Transformer produces better translations than a recurrent baseline but uses more training computation. How should this result be interpreted?",
+          "options": [
+            {
+              "id": "a",
+              "text": "It reproduces the paper's reported advantage on both quality and training cost."
+            },
+            {
+              "id": "b",
+              "text": "It demonstrates cheaper training, while the quality comparison remains unresolved."
+            },
+            {
+              "id": "c",
+              "text": "It disproves the reported translation results on the paper's original tasks."
+            },
+            {
+              "id": "d",
+              "text": "It supports a quality advantage here, with a different training-cost tradeoff."
+            }
+          ],
+          "answer": "d",
+          "source_note": "Authored result on a hypothetical new task; it is not a claim about the paper's actual experiments. Section 6.1/Table 2 evaluates translation quality and estimated training computation separately. A new quality gain with greater computation would not reproduce the original joint quality/cost finding or invalidate the original task-specific results. Source: https://arxiv.org/html/1706.03762v7#S6.SS1"
+        },
+        {
+          "id": "attention_application_comparison",
+          "concept": "Application: evaluating an experiment",
+          "prompt": "A team wants to test whether multiple attention heads help beyond simply using a larger model. Which comparison would best address that question?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Compare one head on a small dataset with several heads on a larger dataset."
+            },
+            {
+              "id": "b",
+              "text": "Vary head count while keeping total representation width and training setup fixed."
+            },
+            {
+              "id": "c",
+              "text": "Add heads and widen every layer, then compare the resulting translation scores."
+            },
+            {
+              "id": "d",
+              "text": "Compare one head trained briefly with several heads trained for many more steps."
+            }
+          ],
+          "answer": "b",
+          "source_note": "Authored experimental-design scenario. Section 3.2.2 divides representation dimensions among heads, and Section 6.2/Table 3(A) varies head count while holding computation approximately constant. Holding model size and training conditions comparable helps distinguish a head-count effect from added capacity or training. Source: https://arxiv.org/html/1706.03762v7#S6.SS2"
+        }
+      ]
+    },
+    {
+      "id": "resnet",
+      "title": "Deep Residual Learning for Image Recognition",
+      "source_url": "https://arxiv.org/pdf/1512.03385",
+      "reviewed": false,
+      "questions": [
+        {
+          "id": "resnet_problem",
+          "concept": "Research problem",
+          "prompt": "Which observation motivated the authors to propose residual learning?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Deeper plain networks fitted training data better but generalized worse."
+            },
+            {
+              "id": "b",
+              "text": "Deeper plain networks could perform worse even on training data."
+            },
+            {
+              "id": "c",
+              "text": "Deeper plain networks required fewer computations but lost image detail."
+            },
+            {
+              "id": "d",
+              "text": "Deeper plain networks learned fewer parameters as layers were added."
+            }
+          ],
+          "answer": "b",
+          "source_note": "He et al., Section 1 and Figure 1 (PDF p. 1): the degradation problem includes increased training error when adding layers, so overfitting alone does not explain it. Source: https://arxiv.org/pdf/1512.03385"
+        },
+        {
+          "id": "resnet_mechanism",
+          "concept": "Mechanism",
+          "prompt": "What is the main idea of a residual block with an identity shortcut?",
+          "options": [
+            {
+              "id": "a",
+              "text": "It learns the full output while discarding the unchanged input."
+            },
+            {
+              "id": "b",
+              "text": "It averages predictions from separately trained shallow and deep networks."
+            },
+            {
+              "id": "c",
+              "text": "It chooses either the input or the learned output each time."
+            },
+            {
+              "id": "d",
+              "text": "It learns a correction and adds it to the unchanged input."
+            }
+          ],
+          "answer": "d",
+          "source_note": "Sections 3.1-3.2, Equation (1), and Figure 2 (PDF pp. 2-3): the learned branch represents a residual and the identity shortcut supplies the input, combined before the final activation. Source: https://arxiv.org/pdf/1512.03385"
+        },
+        {
+          "id": "resnet_result",
+          "concept": "Evidence",
+          "prompt": "On ImageNet, how did the 34-layer residual network compare with the 34-layer plain network?",
+          "options": [
+            {
+              "id": "a",
+              "text": "It achieved lower training error and lower validation error."
+            },
+            {
+              "id": "b",
+              "text": "It achieved lower training error but higher validation error."
+            },
+            {
+              "id": "c",
+              "text": "It achieved higher training error but lower validation error."
+            },
+            {
+              "id": "d",
+              "text": "It achieved similar errors, with benefits limited to model size."
+            }
+          ],
+          "answer": "a",
+          "source_note": "Section 4.1, Figure 4, and Table 2 (PDF pp. 5-6): the 34-layer residual network has lower training error and lower validation error than its plain counterpart. Table 2 uses the shortcut variant with no added parameters. Source: https://arxiv.org/pdf/1512.03385"
+        },
+        {
+          "id": "resnet_limitation",
+          "concept": "Limitation / transfer",
+          "prompt": "A residual block changes from 64 input features to 128 output features. Which shortcut adaptation described in the paper can handle this change?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Normalize the shortcut values while keeping the same feature count."
+            },
+            {
+              "id": "b",
+              "text": "Apply an activation while keeping the same shortcut feature count."
+            },
+            {
+              "id": "c",
+              "text": "Use a learned projection to match the output feature count."
+            },
+            {
+              "id": "d",
+              "text": "Multiply each shortcut value by a shared learned scaling factor."
+            }
+          ],
+          "answer": "c",
+          "source_note": "Section 3.2, Equation (2) (PDF p. 3), and Section 3.3 (PDF p. 4): a linear projection can match shortcut dimensions when channel counts change. Zero-padding is another option considered in the paper, so projection is a valid option, not the only possible method. Source: https://arxiv.org/pdf/1512.03385"
+        }
+      ],
+      "application_questions": [
+        {
+          "id": "resnet_application_identity",
+          "concept": "Application: mechanism consequence",
+          "prompt": "An engineer inserts a residual block but wants its output at the shortcut addition to stay close to the input. What should the learned branch produce?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Another copy of the input, reinforcing every feature twice."
+            },
+            {
+              "id": "b",
+              "text": "The negative of the input, cancelling the shortcut signal."
+            },
+            {
+              "id": "c",
+              "text": "Large fixed values that replace the existing feature information."
+            },
+            {
+              "id": "d",
+              "text": "Values near zero, making only a small correction to the input."
+            }
+          ],
+          "answer": "d",
+          "source_note": "Authored insertion scenario. He et al., Section 3.1 and Section 3.2/Equation (1): when a mapping close to the identity is useful, a small residual makes F(x)+x close to x. The prompt specifies the shortcut addition before any subsequent activation, avoiding an assumption that a later ReLU preserves negative inputs. Source: https://arxiv.org/pdf/1512.03385"
+        },
+        {
+          "id": "resnet_application_gate",
+          "concept": "Application: architecture constraint",
+          "prompt": "An engineer adds a switch that sometimes blocks the identity shortcut while leaving the learned branch active. What changes compared with the shortcut described in the paper?",
+          "options": [
+            {
+              "id": "a",
+              "text": "The original input no longer reaches the addition unchanged on every example."
+            },
+            {
+              "id": "b",
+              "text": "The learned branch can no longer be trained using the usual training procedure."
+            },
+            {
+              "id": "c",
+              "text": "The block keeps the same mapping and only changes its computation speed."
+            },
+            {
+              "id": "d",
+              "text": "The block must double its number of output features whenever the switch closes."
+            }
+          ],
+          "answer": "a",
+          "source_note": "Authored shortcut modification. Section 2, Shortcut Connections: the paper contrasts gated highway connections with identity shortcuts that are never closed. Blocking the shortcut removes its unchanged-input contribution for those examples; it does not inherently prevent training or require doubled dimensions. Source: https://arxiv.org/pdf/1512.03385"
+        },
+        {
+          "id": "resnet_application_generalization",
+          "concept": "Application: interpreting a new result",
+          "prompt": "On a new image dataset, a deeper residual network makes fewer errors on training images but more errors on unseen images than a shallower one. What does this show?",
+          "options": [
+            {
+              "id": "a",
+              "text": "The deeper network is having more difficulty fitting its training images."
+            },
+            {
+              "id": "b",
+              "text": "The deeper network improves generalization despite fitting training images worse."
+            },
+            {
+              "id": "c",
+              "text": "Improved training fit has not produced better generalization in this case."
+            },
+            {
+              "id": "d",
+              "text": "The comparison is invalid because residual networks require equal layer counts."
+            }
+          ],
+          "answer": "c",
+          "source_note": "Authored result, not the reported numerical outcome. Section 1 separates training degradation from overfitting; Section 4.2 discusses a very deep residual model with excellent training fit but worse test results than a shallower residual model. Successful optimization does not ensure better generalization. Source: https://arxiv.org/pdf/1512.03385"
+        },
+        {
+          "id": "resnet_application_comparison",
+          "concept": "Application: evaluating an experiment",
+          "prompt": "A team wants to test whether identity shortcuts help beyond simply using a larger network. Which comparison would best address that question?",
+          "options": [
+            {
+              "id": "a",
+              "text": "Compare a shallow plain network with a much deeper and wider residual network."
+            },
+            {
+              "id": "b",
+              "text": "Compare equal-depth, equal-width networks with and without shortcuts using the same training setup."
+            },
+            {
+              "id": "c",
+              "text": "Give the residual network more training images while leaving the plain network unchanged."
+            },
+            {
+              "id": "d",
+              "text": "Train the residual network for longer and compare its best score with the plain network's early score."
+            }
+          ],
+          "answer": "b",
+          "source_note": "Authored experimental-design scenario. Sections 3.2 and 4.1/Figure 4/Table 2 compare plain and residual networks with matched depth, width, and parameter counts, using identity/zero-padded shortcuts for the controlled comparison. Matching architecture size and training conditions helps isolate the shortcut change. Source: https://arxiv.org/pdf/1512.03385"
+        }
+      ]
+    }
+  ],
+  "conditions": {
+    "baseline": {
+      "label": "Paper chatbot",
+      "base_url": "http://127.0.0.1:8768",
+      "description": "Paper Q&A using the same configured teacher model; no generated guide, glossary, visuals, or quizzes."
+    },
+    "paper2learn": {
+      "label": "Paper2Learn",
+      "base_url": "http://127.0.0.1:5173",
+      "description": "Full Paper2Learn with its guide, glossary, chat, visualizations, and practice quizzes."
+    }
+  }
+}
