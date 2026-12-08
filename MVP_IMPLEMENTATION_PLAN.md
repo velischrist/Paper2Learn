@@ -1,5 +1,7 @@
 # Paper2Learn — simple MVP implementation plan
 
+> **Update, December 8, 2026:** Four more tools are built as plug-ins: equation breakdowns, big pictures, primers and Linkup puzzles. Each learner starts with 2 to 5 of the six tools, picked from their background, and a color theme; only the learner changes them. See `PROJECT_GOALS.md` and the README.
+
 > **Reading and usage refinements:** Inline terms preview their definitions on hover/focus and navigate to fully visible glossary entries on click. Chat renders safe Markdown, code blocks, and LaTeX; guide, glossary, and quiz text also render equations. The usage badge reports confirmed cumulative charges only, with reservations in its details. Capped mode uses the shared allowance; explicitly uncapped mode shows session charges. The current $5 cap remains the default.
 
 > **Demo readiness, November 5, 2026:** Reuse the guide for a paper-specific chat introduction and a primary “Walk me through the main idea” action. Follow-up messages carry the selected visual, quiz, or explicitly selected argument step, shown in an “Asking about” label. Save canonical selection references with messages, preserve them on retries, and resolve only content belonging to that session. Keep visual code and unfinished quiz answers out of teacher context. These additions require no extra startup generation.

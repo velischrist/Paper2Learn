@@ -1,6 +1,6 @@
 # Paper2Learn
 
-Upload a research paper and talk it through with an AI teacher. The chat is the main view. Beside it is a learning panel where you can switch between a guide to the paper, the PDF, and any visuals and quizzes the teacher makes for you.
+Upload a research paper and talk it through with an AI teacher. The chat is the main view. Beside it is a learning panel where you can switch between a guide to the paper, the PDF, and what the teacher makes for you: visuals, quizzes, equation breakdowns, big pictures, primers and Linkup puzzles.
 
 This is a course project for local use and small pilot studies. It has no user accounts, so don't put it on the public internet.
 
@@ -29,11 +29,11 @@ Open `backend/.env`, paste your key after `OPENROUTER_API_KEY=`, and start the a
 
 Wait for **Paper2Learn is ready**, then open **http://localhost:5173**. The launcher waits for the backend before starting the interface and stops if either server fails. Press `Ctrl+C` in the terminal to stop.
 
-**No API key?** Run `./dev.sh --mock` to try the interface with fake content. A banner marks everything as fake, and no model is called. In mock mode, chat messages containing "quiz" or "visual" create fake examples.
+**No API key?** Run `./dev.sh --mock` to try the interface with fake content. A banner marks everything as fake, and no model is called. In mock mode, chat messages containing "quiz", "visual", "equation", "picture", "assumes" or "linkup" create fake examples, for tools that are turned on.
 
 ## What to try
 
-1. Upload a paper. It must be a PDF with selectable text, at most 30 pages and 20 MB. For a quick test, use [Attention Is All You Need](https://arxiv.org/pdf/1706.03762). The guide takes about 30 seconds and opens in the panel on the right.
+1. Upload a paper. It must be a PDF with selectable text, at most 30 pages and 20 MB. Optionally describe your background; it picks your starting tools and color. For a quick test, use [Attention Is All You Need](https://arxiv.org/pdf/1706.03762). The guide takes about 30 seconds and opens in the panel on the right.
 2. Hover over an underlined term (or focus it with the keyboard) for a small definition bubble. Click it to open the glossary and bring the full entry into view. Hover over **Glossary** to preview the whole glossary, or click it to keep it open while you read and chat. Escape or Close dismisses it. Click a page link such as `p. 6` to see the source passage; the **Paper** tab shows the PDF.
 3. The chat opens with the paper's title and a short introduction from its guide. Click **Walk me through the main idea** for a concise explanation of the problem, mechanism, evidence, and a limitation. Or type your own question. The buttons below it are the 2 to 5 learning tools picked from your background (Visuals and Quizzes if you gave none); **Change** shows all six. The steps below assume Visuals and Quizzes are among them.
 4. Open **Learning tools** and click **Show me visually**. A specialist writes a simple visual as code. It opens in the **Visuals** tab, and you can ask the teacher to change it. Use **Previous visual** / **Next visual** to move between saved visuals, or **Browse visuals** to choose from their numbered titles and captions. Numbers follow creation order, and switching preserves each visual's controls. Use **Focus learning panel** for more room.
@@ -74,6 +74,8 @@ Settings go in `backend/.env`. Restart the app after changing them.
 | `OPENROUTER_MODEL` | The teacher and guide. Needs structured outputs and tool calling. | `anthropic/claude-sonnet-5.5` |
 | `OPENROUTER_VISUAL_MODEL` | Writes visuals. Needs structured outputs. | `anthropic/claude-sonnet-5.5` |
 | `OPENROUTER_QUIZ_MODEL` | Writes quizzes. Needs structured outputs. | `anthropic/claude-opus-5.5` |
+| `OPENROUTER_IMAGE_MODEL` | Paints big pictures. | `google/gemini-2.5-flash-image` |
+| `OPENROUTER_VISION_MODEL` | Finds each part in a big picture's painting. | `google/gemini-4-hydrogen` |
 | `OPENROUTER_TIMEOUT_SECONDS` | Timeout for teacher and guide requests. Visuals and quizzes get 6 minutes. | 180 |
 | `PAPER2LEARN_MAX_INPUT_TOKENS` | Longer papers are rejected, never cut short. | 120000 |
 | `PAPER2LEARN_API_BUDGET_USD` | Cumulative app allowance across sessions and restarts. `0` blocks paid calls; explicit `none` disables the cap. | 5.00 |
@@ -191,11 +193,11 @@ Generated code is untrusted. It runs only inside a sandboxed iframe with a uniqu
 - Otherwise every tool scoring 2 or more, best first, kept between 2 and 5.
 - If the call fails, is over budget, or is still running 20 seconds after the guide is done, the session opens with those rules alone. The session never fails because of it.
 
-The chat's starting buttons and **Learning tools** show the learner's tools, best fit first. Only the learner adds a tool, in **Choose tools and color**. The teacher is told which tools are off, and a middleware in `backend/app/teacher.py` refuses a hidden tool even if the model calls it, so nothing is made and the teacher says where to add it instead. Hiding a tool hides its tab only; its artifacts stay saved, and clicking an old card from a hidden tool opens the dialog to add it back. The eight colors set the accent, the near-white page and chat bubbles (each with a trace of the accent), and a contrasting tint for things set apart, such as Linkup's outsiders and the primer's "Background" badge. Warnings and right/wrong answers keep their usual colors. Each passes WCAG AA contrast (`frontend/src/themes.ts`, checked in `e2e/themes.spec.ts`). Sessions from before this change show all six tools.
+The chat's starting buttons and **Learning tools** show the learner's tools, best fit first. Only the learner adds a tool, in **Choose tools and color**. The teacher is told which tools are off, and a middleware in `backend/app/teacher.py` refuses a hidden tool even if the model calls it, so nothing is made and the teacher says where to add it instead. Hiding a tool hides its tab only; its artifacts stay saved, and clicking an old card from a hidden tool opens the dialog to add it back. The eight colors set the accent, the near-white page and chat bubbles (each with a faint trace of the tint opposite the accent: cream with blue), and a contrasting tint for things set apart, such as Linkup's outsiders and the primer's "Background" badge. Warnings and right/wrong answers keep their usual colors. Each passes WCAG AA contrast (`frontend/src/themes.ts`, checked in `e2e/themes.spec.ts`). Sessions from before this change show all six tools.
 
 **Equation breakdowns.** Choose **Break down an equation** from **Learning tools**, or ask for one. A specialist rewrites one equation from the paper in LaTeX, marks its meaningful parts, and explains each. In the **Equations** tab, hover over or tap a part, or use the buttons below it, to see what that part does. PDF text extraction garbles math, so the equation is reconstructed: check it against the page link.
 
-**Big pictures.** Choose **Show the big picture** from **Learning tools**, or ask how the pieces of an idea fit together. It takes about a minute and costs roughly $0.10 to $0.20. Three model calls make it, each checked by code (`backend/app/tools/picture.py`):
+**Big pictures.** Choose **Show the big picture** from **Learning tools**, or ask how the pieces of an idea fit together. It paints the paper's overall method, unless you name a section, result or idea. It takes about a minute and costs roughly $0.10 to $0.20. Three model calls make it, each checked by code (`backend/app/tools/picture.py`):
 
 1. **Concept.** The visual model turns the idea into one everyday metaphor scene, with 3 to 6 parts. Each part names the object that paints it, a clue for the game, and the passages it comes from. The scene may not ask for writing or counts, which painters garble.
 2. **Paint.** An image model (`OPENROUTER_IMAGE_MODEL`) paints the scene from a prompt the code writes. The painting is saved beside the artifact as a WebP of at most 1600 px.
