@@ -47,7 +47,17 @@ export type Feedback = {
   comment: string;
 };
 
-export type MessageContextRef = { kind: "visual" | "quiz" | "argument"; id: string };
+/** An artifact from a plug-in tool (backend/app/tools, src/tools). `data` is the tool's own. */
+export type Artifact = {
+  kind: string;
+  id: string;
+  title: string;
+  message_id: number | null;
+  data: Record<string, unknown>;
+};
+
+/** "visual", "quiz", "argument", or a plug-in tool's kind. */
+export type MessageContextRef = { kind: string; id: string };
 export type MessageContext = MessageContextRef & { label: string };
 export type Message = {
   id: number;
@@ -70,7 +80,36 @@ export type Session = {
   chat_error: string | null;
   visuals: Visual[];
   quizzes: Quiz[];
+  artifacts: Artifact[];
   feedback: Feedback | null;
+  preferences: Preferences;
+};
+
+/** The learner's tools and color, first picked from their background (backend/app/personalize.py). */
+export type Preferences = {
+  /** Shown tools, best fit first. */
+  tools: string[];
+  /** Why each tool suits this learner. */
+  reasons: Record<string, string>;
+  theme: string;
+  theme_reason: string;
+  initial_tools: string[];
+  initial_theme: string;
+  changes: number;
+};
+
+export type PreferencesUpdate = { tools?: string[]; theme?: string };
+
+// Sessions from before personalizing, and saved test fixtures, show every tool.
+const ALL_TOOLS = ["visual", "quiz", "equation", "picture", "primer", "linkup"];
+const DEFAULT_PREFERENCES: Preferences = {
+  tools: ALL_TOOLS,
+  reasons: {},
+  theme: "blue",
+  theme_reason: "",
+  initial_tools: ALL_TOOLS,
+  initial_theme: "blue",
+  changes: 0,
 };
 
 export type Passage = { id: string; page: number; text: string };
@@ -102,11 +141,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   throw new Error(detail ?? "The server could not be reached. Is the backend running?");
 }
 
+// A session saved or served before plug-in tools has no artifacts list.
+async function requestSession(path: string, init?: RequestInit): Promise<Session> {
+  const session = await request<Session>(path, init);
+  return {
+    ...session,
+    artifacts: session.artifacts ?? [],
+    preferences: session.preferences ?? DEFAULT_PREFERENCES,
+  };
+}
+
+export function updatePreferences(sessionId: string, update: PreferencesUpdate) {
+  return requestSession(`/sessions/${sessionId}/preferences`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
+}
+
 export function createSession(file: File, background: string) {
   const form = new FormData();
   form.append("file", file);
   form.append("background", background);
-  return request<Session>("/sessions", { method: "POST", body: form });
+  return requestSession("/sessions", { method: "POST", body: form });
 }
 
 export const paperUrl = (sessionId: string) => `/api/sessions/${sessionId}/paper`;
@@ -114,7 +171,11 @@ export const paperUrl = (sessionId: string) => `/api/sessions/${sessionId}/paper
 export const visualFrameUrl = (sessionId: string, visualId: string) =>
   `/api/sessions/${sessionId}/visuals/${visualId}/frame`;
 
-export const getSession = (id: string) => request<Session>(`/sessions/${id}`);
+/** A plug-in artifact's file, such as a big picture's painting. */
+export const artifactFileUrl = (sessionId: string, artifactId: string) =>
+  `/api/sessions/${sessionId}/artifacts/${artifactId}/file`;
+
+export const getSession = (id: string) => requestSession(`/sessions/${id}`);
 
 export const getBudget = (sessionId?: string | null, signal?: AbortSignal) =>
   request<Budget>(
@@ -123,7 +184,7 @@ export const getBudget = (sessionId?: string | null, signal?: AbortSignal) =>
   );
 
 export const retrySession = (id: string) =>
-  request<Session>(`/sessions/${id}/retry`, { method: "POST" });
+  requestSession(`/sessions/${id}/retry`, { method: "POST" });
 
 export const sendMessage = (
   id: string,
@@ -131,7 +192,7 @@ export const sendMessage = (
   requestId: string,
   context: MessageContextRef | null = null,
 ) =>
-  request<Session>(`/sessions/${id}/messages`, {
+  requestSession(`/sessions/${id}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -143,7 +204,7 @@ export const sendMessage = (
   });
 
 export const retryMessage = (id: string) =>
-  request<Session>(`/sessions/${id}/messages/retry`, { method: "POST" });
+  requestSession(`/sessions/${id}/messages/retry`, { method: "POST" });
 
 export const answerQuiz = (
   sessionId: string,
@@ -159,7 +220,7 @@ export const answerQuiz = (
   });
 
 export const sendFeedback = (sessionId: string, feedback: Feedback) =>
-  request<Session>(`/sessions/${sessionId}/feedback`, {
+  requestSession(`/sessions/${sessionId}/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(feedback),

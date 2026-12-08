@@ -8,7 +8,9 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-from app import main, models, visuals
+from app import main, models, personalize, visuals
+from app.personalize import Personalized
+from app.schemas import TOOL_IDS
 
 
 def make_pdf(pages: list[str]) -> bytes:
@@ -34,6 +36,53 @@ def skip_browser_check(monkeypatch, request):
         monkeypatch.setattr(visuals, "check_render", lambda html: None)
 
 
+def personalized(scores: dict[str, int] | None = None, theme: str = "blue") -> Personalized:
+    """What the personalizing model returns: every tool scored, Visuals and Quizzes by default."""
+    scores = {"visual": 3, "quiz": 3, "equation": 1, "picture": 1, "primer": 1, "linkup": 1} | (scores or {})
+    return Personalized.model_validate(
+        {
+            "fits": [{"tool": tool, "score": score, "reason": f"Reason for {tool}."} for tool, score in scores.items()],
+            "theme": {"theme": theme, "reason": "Reason for the color."},
+        }
+    )
+
+
+@pytest.fixture(autouse=True)
+def personalizing(monkeypatch):
+    """Personalizing runs in its own thread beside the guide, so it mustn't share the
+    guide's queue of fake responses. Tests set `personalizing.result` (or an exception)."""
+
+    class Scripted:
+        result: Personalized | Exception = personalized()
+        calls: list = []
+
+        def __call__(self, background, paper):
+            self.calls.append((background, paper))
+            if isinstance(self.result, Exception):
+                raise self.result
+            return self.result
+
+    scripted = Scripted()
+    scripted.calls = []
+    scripted.original = personalize.ask
+    monkeypatch.setattr(personalize, "ask", scripted)
+    return scripted
+
+
+@pytest.fixture(autouse=True)
+def every_tool_on(monkeypatch, request):
+    """Tests of the tools themselves expect every tool to be on. The tests of personalizing,
+    and the pilot export's record of it, use the real choice."""
+    if any(name in request.node.nodeid for name in ("test_personalize", "test_pilot")):
+        return
+    choose = main.choose_preferences
+    monkeypatch.setattr(
+        main,
+        "choose_preferences",
+        lambda *args: choose(*args).model_copy(update={"tools": list(TOOL_IDS)}),
+    )
+
+
 @pytest.fixture
 def paper_pdf() -> bytes:
     return make_pdf([f"{SENTENCE}\nPage {n} has more evidence." for n in range(1, 4)])
@@ -55,7 +104,7 @@ def fake_model(monkeypatch):
     responses: list = []
     calls: list = []
 
-    def structured_call(schema, messages, model_name=None):
+    def structured_call(schema, messages, model_name=None, max_tokens=None):
         calls.append(messages)
         response = responses.pop(0)
         if isinstance(response, Exception):

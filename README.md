@@ -35,16 +35,17 @@ Wait for **Paper2Learn is ready**, then open **http://localhost:5173**. The laun
 
 1. Upload a paper. It must be a PDF with selectable text, at most 30 pages and 20 MB. For a quick test, use [Attention Is All You Need](https://arxiv.org/pdf/1706.03762). The guide takes about 30 seconds and opens in the panel on the right.
 2. Hover over an underlined term (or focus it with the keyboard) for a small definition bubble. Click it to open the glossary and bring the full entry into view. Hover over **Glossary** to preview the whole glossary, or click it to keep it open while you read and chat. Escape or Close dismisses it. Click a page link such as `p. 6` to see the source passage; the **Paper** tab shows the PDF.
-3. The chat opens with the paper's title and a short introduction from its guide. Click **Walk me through the main idea** for a concise explanation of the problem, mechanism, evidence, and a limitation. Or type your own question.
+3. The chat opens with the paper's title and a short introduction from its guide. Click **Walk me through the main idea** for a concise explanation of the problem, mechanism, evidence, and a limitation. Or type your own question. The buttons below it are the 2 to 5 learning tools picked from your background (Visuals and Quizzes if you gave none); **Change** shows all six. The steps below assume Visuals and Quizzes are among them.
 4. Open **Learning tools** and click **Show me visually**. A specialist writes a simple visual as code. It opens in the **Visuals** tab, and you can ask the teacher to change it. Use **Previous visual** / **Next visual** to move between saved visuals, or **Browse visuals** to choose from their numbered titles and captions. Numbers follow creation order, and switching preserves each visual's controls. Use **Focus learning panel** for more room.
 5. Choose **Quiz me** from **Learning tools** and answer in the **Quizzes** tab. A wrong answer gets one more try. Then ask the teacher why you got it wrong.
 6. Select a visual, quiz, or argument step, then ask a follow-up such as “Explain this more simply.” The **Asking about** label above the composer shows what the teacher will receive. Clear it to return to a general conversation about the paper. On a phone, the selection stays with you when you switch back to **Chat**.
 7. Reload the page. Your work comes back, because the session ID is in the URL. Saved messages retain their selected topic; resending after a connection failure preserves the original message and selection.
-8. Click a step in the guide's argument map to open its explanation in a floating card. One card opens at a time, beside the step when there is room or above/below it on narrow screens. Click the same step again, use Close, or press Escape to dismiss it. The map scrolls with the guide. Expand **Share feedback** at the bottom of the **Guide** tab to leave optional ratings and comments.
+8. **Choose tools and color** in the header shows or hides any of the six tools and switches between eight colors. Hiding a tool keeps anything you made with it. On a keyboard, Delete on a focused tool tab also hides it, and **Undo** brings it back. Only you add tools: if you ask the teacher for a hidden one, such as "quiz me", it says the tool is off and where to add it.
+9. Click a step in the guide's argument map to open its explanation in a floating card. One card opens at a time, beside the step when there is room or above/below it on narrow screens. Click the same step again, use Close, or press Escape to dismiss it. The map scrolls with the guide. Expand **Share feedback** at the bottom of the **Guide** tab to leave optional ratings and comments.
 
 On desktop, drag the divider between chat and the learning panel to resize the panes. The pointer changes to a horizontal resize cursor. You can also focus the divider with Tab and use the left/right arrow keys; Home and End move to the limits. Double-click to restore the default layout. The browser remembers your preferred split.
 
-Drag **Glossary** itself to snap it to the nearest corner of the learning panel, whether it is open or closed. Its corner is remembered in this browser. The popover opens inward: down from the top corners and up from the bottom corners. Clicking still pins or closes it. You can also focus the button and use the arrow keys to choose a corner; Home returns it to the top right. When the learning panel is closed, the glossary docks to the visible chat area.
+Drag **Glossary** itself anywhere in the learning panel, whether it is open or closed. It stays where you drop it, in the same relative spot when the panel resizes, and this browser remembers it. The popover opens toward the side with more room and stays inside the panel. Clicking still pins or closes it. You can also focus the button and use the arrow keys to move it (Shift moves further); Home returns it to the top right. When the learning panel is closed, the glossary uses the visible chat area.
 
 Chat supports Markdown, including bold text, lists, tables, links, and fenced code blocks. Equations render with `$...$` / `$$...$$` or `\(...\)` / `\[...\]`. Guide text, argument-map labels, glossary definitions, quizzes, and visual captions also render equations. Code stays literal, and Markdown content cannot execute HTML.
 
@@ -108,7 +109,7 @@ cd backend
 uv run python export_data.py
 ```
 
-This writes `backend/data/pilot-export.json`, or the path you pass as an argument. For each session it has the paper title and page count, whether it was mock, the number of learner messages, every quiz attempt, feedback including free-text comments, and each generation's time, tokens, and model. Conversations, backgrounds, and PDFs are left out.
+This writes `backend/data/pilot-export.json`, or the path you pass as an argument. For each session it has the paper title and page count, whether it was mock, the number of learner messages, every quiz attempt, feedback including free-text comments, which tools were picked and which the learner ended with (and how many changes they made), and each generation's time, tokens, and model. Conversations, backgrounds, and PDFs are left out.
 
 In the export, `attempt: 1` is a learner's first try, which is the fairer measure for scoring. A `teacher_turn` record's tokens already include any visual or quiz made in that turn, so don't add those together.
 
@@ -130,9 +131,16 @@ npm run test:e2e
 
 # The real guide workflow through OpenRouter (spends credits)
 cd backend && uv run python live_smoke.py path/to/paper.pdf
+
+# How personalizing picks tools for 15 sample backgrounds (about 15 small calls)
+cd backend && uv run python spikes/eval_personalize.py --pdf path/to/paper.pdf
 ```
 
 ### Checks performed
+
+December 8, 2026: 362 backend tests, 102 of 103 mock browser scenarios, and the production build passed. New coverage includes the equation, big picture, primer and Linkup tools, personalized tools and colors (including WCAG AA contrast for all eight colors), hiding and restoring tools, and image-call budget accounting. The one failing scenario, a touch-drag-then-tap test of the glossary, also failed before these changes.
+
+Live checks with the default models: a big-picture spike on three papers (concept, painting and object location, with all 30 parts boxed correctly), and runs of every tool on the TESSERA paper in the app. Tool picking was checked on one background ("I love art and have no STEM background" gave Big picture, Primers and Visuals). Not yet run live: the 15-background check script (`spikes/eval_personalize.py`) and the latest Big picture scoping change.
 
 November 6, 2026: 186 backend tests, 66 mock browser scenarios, and the production build passed, covering budget accounting, recovery, UI interactions, Markdown/LaTeX, and sandbox restrictions. Headless rendering checks and desktop/mobile screenshot reviews were included. No paid model calls were made; the updated prompts and budget transport have not been live-tested.
 
@@ -160,15 +168,52 @@ Not tested: real users, other models, papers beyond these two, Windows, or concu
 ```text
 React frontend <-> FastAPI backend
                      |- Guide workflow: extract PDF -> generate -> validate -> save
+                     |    '- beside it: personalize -> score 6 tools -> rules in code -> save
                      |- Teacher (one LangChain agent, through OpenRouter)
                           |- read_paper_sections
                           |- create_visualization -> specialist writes code -> test-run -> save
                           |- create_quiz          -> specialist call -> validate -> save
+                          |- plug-in tools (backend/app/tools), such as:
+                             create_equation_explainer -> specialist call -> validate -> save
+                             create_big_picture        -> concept call -> paint -> find parts -> save
+                             create_primer             -> specialist call -> validate -> save
+                             create_linkup            -> specialist call -> validate -> solver check -> save
 ```
 
 The teacher decides what to do and gives the specialist a brief. The specialist has the whole paper but not the chat, and the code never enters the teacher's conversation.
 
 Generated code is untrusted. It runs only inside a sandboxed iframe with a unique origin and no network, so it can't reach the app or anything else (`backend/app/visuals.py`). Before saving, a headless browser loads it, moves its controls, and sends any errors back to the specialist for one repair. If it still fails, the teacher explains in words instead.
+
+**Your tools and color.** Six tools are more than most learners need at once, so each learner starts with 2 to 5 of them (`backend/app/personalize.py`). While the guide is written, a second, small call runs beside it on its own thread. It reads only the background and the paper's opening, scores each tool from 0 to 3 with a one-line reason, and suggests a color. The prompt asks what the learner would enjoy and learn from, not what they already know: a computer scientist who knows the math may want equations more, an artist may learn more from the big picture, and every tool already adjusts its depth to the background. Code then decides, so the result is predictable:
+
+- No background: Visuals and Quizzes in blue, and no call.
+- A tool the learner names, such as "quiz me", "I love math" or "I like puzzles", is always picked; negated mentions such as "not a math person" don't count. A color counts only when named as one ("favorite color: green").
+- Otherwise every tool scoring 2 or more, best first, kept between 2 and 5.
+- If the call fails, is over budget, or is still running 20 seconds after the guide is done, the session opens with those rules alone. The session never fails because of it.
+
+The chat's starting buttons and **Learning tools** show the learner's tools, best fit first. Only the learner adds a tool, in **Choose tools and color**. The teacher is told which tools are off, and a middleware in `backend/app/teacher.py` refuses a hidden tool even if the model calls it, so nothing is made and the teacher says where to add it instead. Hiding a tool hides its tab only; its artifacts stay saved, and clicking an old card from a hidden tool opens the dialog to add it back. The eight colors set the accent, the near-white page and chat bubbles (each with a trace of the accent), and a contrasting tint for things set apart, such as Linkup's outsiders and the primer's "Background" badge. Warnings and right/wrong answers keep their usual colors. Each passes WCAG AA contrast (`frontend/src/themes.ts`, checked in `e2e/themes.spec.ts`). Sessions from before this change show all six tools.
+
+**Equation breakdowns.** Choose **Break down an equation** from **Learning tools**, or ask for one. A specialist rewrites one equation from the paper in LaTeX, marks its meaningful parts, and explains each. In the **Equations** tab, hover over or tap a part, or use the buttons below it, to see what that part does. PDF text extraction garbles math, so the equation is reconstructed: check it against the page link.
+
+**Big pictures.** Choose **Show the big picture** from **Learning tools**, or ask how the pieces of an idea fit together. It takes about a minute and costs roughly $0.10 to $0.20. Three model calls make it, each checked by code (`backend/app/tools/picture.py`):
+
+1. **Concept.** The visual model turns the idea into one everyday metaphor scene, with 3 to 6 parts. Each part names the object that paints it, a clue for the game, and the passages it comes from. The scene may not ask for writing or counts, which painters garble.
+2. **Paint.** An image model (`OPENROUTER_IMAGE_MODEL`) paints the scene from a prompt the code writes. The painting is saved beside the artifact as a WebP of at most 1600 px.
+3. **Find the parts.** A vision model (`OPENROUTER_VISION_MODEL`) boxes each object. Bad boxes get one repair; a missing object, or writing in the painting, gets one repaint.
+
+In the **Big picture** tab, **Explore** spotlights an object when you hover or tap it, and says which part of the paper it stands for and its role in the whole. **Find it** gives one clue per part; tap the object it describes. A small object inside a larger one gets the tap, and tiny objects get a larger tap area. Image and vision calls go through the same API budget guard as text: it pins one endpoint, reserves the worst case first, and skips slower "flex" tiers.
+
+**Primers.** Choose **Teach me what the paper assumes** from **Learning tools**, and the teacher picks the background concept you most likely lack; or name one, such as "teach me the basics of Barlow Twins". A specialist writes a short textbook chapter in the **Primers** tab: why the paper needs the concept, 2 to 4 short sections, a worked example, three takeaways, how the paper uses it, and two questions whose answers you reveal. The glossary says what a term means in a sentence or two; a primer teaches how the idea works. The chapter is marked as background knowledge, and every claim about the paper itself cites a passage, checked in code (`backend/app/tools/primer.py`).
+
+**Linkup.** Choose **Play Linkup** from **Learning tools**, or ask for a game, on the whole paper or one section of it. The board has 12 tiles on that topic: 9 form 3 groups of 3, each group tied to one concept in the paper, and 3 are outsiders the paper never mentions, each resembling one of the groups. The outsiders count as a fourth group, "Not in this paper", and are meant to be slightly tricky: the same kind of thing as their group, from the same field. Once three groups are found, the fourth completes itself. Select three tiles and **Submit**; a near miss says "Two of three are right", a repeated guess costs nothing, and you have four mistakes. Each solved group shows its concept, its difficulty (*Warm-up*, meant to be obvious, *Steady* or *Close reading*) and why, with a page link. The specialist only writes the puzzle, worded for the learner's background, and the game is ordinary code. Code checks that every group term is quoted from the paper and that no outsider appears in it. A second call then solves the board without the answer key; if it reads the board differently, the puzzle is written once more with that feedback (`backend/app/tools/linkup.py`). The format is a generic grouping game in the app's own design, not a copy of any newspaper's game.
+
+**Adding a tool.** Visuals and quizzes are wired in directly. Newer tools are plug-ins, so adding one doesn't touch storage, the teacher, or the panel:
+
+1. Write `backend/app/tools/<name>.py`, with its schema, specialist call, `@tool` function, mock and a `KIND`, and its prompt in `backend/app/prompts/`. `equation.py` is the example.
+2. Add its `KIND` to `backend/app/tools/__init__.py`.
+3. Write `frontend/src/tools/<name>/`, with its card and tab settings, and add it to `frontend/src/tools/registry.ts`.
+
+The tool then gets a tab, a Learning tools button, chat cards, "Asking about" selection, mock mode and the API budget guard. `backend/tests/test_equation_tool.py` includes a test that plugs in a made-up tool.
 
 Start with `backend/app/teacher.py` and `backend/app/generation.py`. Prompts are in `backend/app/prompts/`, and the interface is in `frontend/src/components/`. To run the servers separately, for example to get automatic reloads:
 

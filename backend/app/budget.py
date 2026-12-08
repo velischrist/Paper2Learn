@@ -7,6 +7,7 @@ This application guard is not an OpenRouter account/key billing limit.
 
 import json
 import os
+import re
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -194,13 +195,18 @@ class Price:
     context_tokens: int
     max_output_tokens: int
     parameters: frozenset[str]
+    # Image rates, per token. Only requests that send or make images are charged them.
+    image_input_rate: Decimal = Decimal(0)
+    image_output_rate: Decimal = Decimal(0)
 
 
 _price_cache: dict[str, tuple[float, list[Price]]] = {}
 _price_lock = Lock()
 INPUT_PRICES = {"prompt", "input_cache_read", "input_cache_write", "input_cache_write_1h"}
-# These cannot be incurred by the text-only, no-plugin requests accepted below.
-UNUSED_PRICES = {"image", "image_output", "image_token", "audio", "audio_output", "input_audio_cache", "web_search"}
+IMAGE_INPUT_PRICES = {"image"}
+IMAGE_OUTPUT_PRICES = {"image_output", "image_token"}
+# These cannot be incurred by the no-audio, no-plugin requests accepted below.
+UNUSED_PRICES = {"audio", "audio_output", "input_audio_cache", "web_search"}
 OVERRIDE_CONDITIONS = {"min_prompt_tokens", "utc_start", "utc_end"}
 
 
@@ -215,7 +221,7 @@ def parse_price(endpoint: dict) -> Price:
     tiers = pricing.get("overrides") or []
     if not isinstance(tiers, list) or not all(isinstance(tier, dict) for tier in tiers):
         raise BudgetConfigError("Model pricing tiers cannot be bounded.")
-    inputs, outputs, reasoning = [], [], []
+    inputs, outputs, reasoning, image_inputs, image_outputs = [], [], [], [], []
     for tier in [pricing, *tiers]:
         for key, value in tier.items():
             if value is None or key == "overrides":
@@ -234,6 +240,10 @@ def parse_price(endpoint: dict) -> Price:
                 outputs.append(amount)
             elif key == "internal_reasoning":
                 reasoning.append(amount)
+            elif key in IMAGE_INPUT_PRICES:
+                image_inputs.append(amount)
+            elif key in IMAGE_OUTPUT_PRICES:
+                image_outputs.append(amount)
             elif key not in UNUSED_PRICES and amount != 0:
                 raise BudgetConfigError("This model has unsupported additional charges.")
     context = endpoint["context_length"]
@@ -248,7 +258,8 @@ def parse_price(endpoint: dict) -> Price:
     # Reasoning normally shares the completion-token budget. Summing its separate
     # advertised rate also covers providers that list it as an additional charge.
     return Price(tag, max(inputs), max(outputs) + max(reasoning, default=Decimal(0)),
-                 context, output, frozenset(parameters))
+                 context, output, frozenset(parameters),
+                 max(image_inputs, default=Decimal(0)), max(image_outputs, default=Decimal(0)))
 
 
 def model_prices(model: str) -> list[Price]:
@@ -286,6 +297,64 @@ def model_prices(model: str) -> list[Price]:
         return prices
 
 
+def interactive(prices: list[Price]) -> list[Price]:
+    """Leave out "flex" tiers, which trade speed for price, unless nothing else is left.
+
+    Pinning the cheapest endpoint would otherwise pick a tier meant for batch work,
+    and a learner would wait on it.
+    """
+    fast = [price for price in prices if not price.endpoint.endswith("/flex")]
+    return fast or prices
+
+
+def check_model(model: object) -> None:
+    if not isinstance(model, str) or not model or model.count("/") != 1 or ":" in model:
+        raise BudgetConfigError("The API budget requires a specific OpenRouter model, without routing variants.")
+
+
+# A generous bound on the tokens one input image costs. Providers tile or resize an
+# image into roughly 250 to 2,000 tokens; the app sends images of at most 1600 px.
+IMAGE_INPUT_TOKENS = 8192
+MAX_INPUT_IMAGES = 4
+DATA_IMAGE_URL = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*")
+
+
+def count_images(content: list) -> int:
+    """Accept text parts and inline images only, and count the images.
+
+    An inline image is a data URL, so nothing outside the request can be fetched
+    and billed. Returns how many there are.
+    """
+    images = 0
+    for part in content:
+        if not isinstance(part, dict):
+            raise BudgetConfigError("The API budget supports only text and inline images.")
+        if part.get("type") == "text" and isinstance(part.get("text"), str) and set(part) <= {"type", "text"}:
+            continue
+        url = (part.get("image_url") or {}).get("url") if isinstance(part.get("image_url"), dict) else None
+        if (part.get("type") == "image_url" and set(part) == {"type", "image_url"}
+                and set(part["image_url"]) == {"url"} and isinstance(url, str)
+                and DATA_IMAGE_URL.fullmatch(url)):
+            images += 1
+            continue
+        raise BudgetConfigError("The API budget supports only text and inline images.")
+    return images
+
+
+def without_image_data(messages: list[dict]) -> list[dict]:
+    """The messages with each image's bytes left out; images are bounded separately."""
+    stripped = []
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, list):
+            content = [
+                {"type": "image_url", "image_url": {"url": ""}} if part.get("type") == "image_url" else part
+                for part in content
+            ]
+        stripped.append({**message, "content": content})
+    return stripped
+
+
 ALLOWED_PARAMS = {
     "model", "stream", "max_tokens", "max_completion_tokens", "temperature", "top_p",
     "frequency_penalty", "presence_penalty", "seed", "stop", "reasoning",
@@ -299,12 +368,14 @@ def prepare_request(messages: list[dict], parameters: dict) -> tuple[str, dict]:
     if set(params) - ALLOWED_PARAMS or params.get("stream", False):
         raise BudgetConfigError("This request uses options unsupported by the API budget guard.")
     model = params.get("model")
-    if not isinstance(model, str) or not model or model.count("/") != 1 or ":" in model:
-        raise BudgetConfigError("The API budget requires a specific OpenRouter model, without routing variants.")
+    check_model(model)
+    images = 0
     for message in messages:
         content = message.get("content")
-        if content is not None and not isinstance(content, str):
-            raise BudgetConfigError("The API budget currently supports text-only requests.")
+        if isinstance(content, list) and message.get("role") == "user":
+            images += count_images(content)
+        elif content is not None and not isinstance(content, str):
+            raise BudgetConfigError("The API budget supports only text and inline images.")
         if "cache_control" in message:
             raise BudgetConfigError("Explicit prompt caching is not supported by the API budget guard.")
     if any(tool.get("type") != "function" for tool in params.get("tools", [])):
@@ -316,17 +387,27 @@ def prepare_request(messages: list[dict], parameters: dict) -> tuple[str, dict]:
     # A token cannot normally be shorter than a UTF-8 byte. Double the complete
     # wire payload plus 4096 tokens for provider templates/hidden framing. This is
     # deliberately an overestimate, not an account-level billing guarantee.
-    serialized = json.dumps({"messages": messages, **params}, ensure_ascii=True)
-    input_bound = 2 * len(serialized.encode("utf-8")) + 4096
+    if images > MAX_INPUT_IMAGES:
+        raise BudgetConfigError(f"The API budget allows at most {MAX_INPUT_IMAGES} images per request.")
+    serialized = json.dumps({"messages": without_image_data(messages), **params}, ensure_ascii=True)
+    input_bound = 2 * len(serialized.encode("utf-8")) + 4096 + images * IMAGE_INPUT_TOKENS
     required = {key for key in ("tools", "response_format", "reasoning") if key in params}
     required.add("max_tokens")
+    # A JSON-schema response format needs an endpoint that enforces the schema.
+    # "response_format" alone only promises JSON mode, so with require_parameters
+    # OpenRouter would refuse a pinned endpoint that lacks structured outputs.
+    response_format = params.get("response_format")
+    if isinstance(response_format, dict) and response_format.get("type") == "json_schema":
+        required.add("structured_outputs")
     choices = []
-    for price in model_prices(model):
+    for price in interactive(model_prices(model)):
         if not required <= price.parameters:
             continue
         output = min(requested_output, price.max_output_tokens, price.context_tokens)
-        # An accepted text input is also bounded by the endpoint's context size.
-        maximum = min(input_bound, price.context_tokens) * price.input_rate + output * price.output_rate
+        # Image tokens may be priced apart from text; charge every input token the higher rate.
+        input_rate = max(price.input_rate, price.image_input_rate) if images else price.input_rate
+        # An accepted input is also bounded by the endpoint's context size.
+        maximum = min(input_bound, price.context_tokens) * input_rate + output * price.output_rate
         choices.append((maximum, price.endpoint, price, output))
     if not choices:
         raise BudgetConfigError("No priced OpenRouter endpoint supports this request's required parameters.")
@@ -342,3 +423,38 @@ def prepare_request(messages: list[dict], parameters: dict) -> tuple[str, dict]:
                       "completion": str(price.output_rate * 1000000), "request": "0"},
     }
     return reserve(model, maximum), params
+
+
+IMAGE_PARAMS = {"model", "prompt", "aspect_ratio", "n"}
+
+
+def prepare_image_request(model: str, prompt: str, aspect_ratio: str) -> tuple[str, dict]:
+    """Pin an image-generation endpoint and reserve its worst case before sending.
+
+    One image is bounded by the endpoint's maximum output tokens at its image-output
+    rate plus its text-output rate (some models write text alongside the image).
+    """
+    check_model(model)
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise BudgetConfigError("An image request needs a prompt.")
+    input_bound = 2 * len(json.dumps({"model": model, "prompt": prompt}).encode("utf-8")) + 4096
+    choices = []
+    for price in interactive(model_prices(model)):
+        if price.image_output_rate <= 0:
+            continue  # Not an image endpoint, or its image price is unlisted.
+        output = price.max_output_tokens
+        input_rate = max(price.input_rate, price.image_input_rate)
+        maximum = (min(input_bound, price.context_tokens) * input_rate
+                   + output * (price.output_rate + price.image_output_rate))
+        choices.append((maximum, price.endpoint))
+    if not choices:
+        raise BudgetConfigError("No priced OpenRouter endpoint can make images with this model.")
+    maximum, endpoint = min(choices)
+    request = {
+        "model": model,
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "n": 1,
+        "provider": {"only": [endpoint], "allow_fallbacks": False},
+    }
+    return reserve(model, maximum), request

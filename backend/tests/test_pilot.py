@@ -63,8 +63,12 @@ def test_generations_are_recorded(client, session_id, fake_model, teacher_model)
 
     generations = storage.export_sessions()[0]["generations"]
 
-    assert [(g["kind"], g["succeeded"]) for g in generations] == [
+    # Personalizing runs beside the guide, so either may finish first.
+    assert sorted((g["kind"], g["succeeded"]) for g in generations[:2]) == [
         ("guide", True),
+        ("personalize", True),
+    ]
+    assert [(g["kind"], g["succeeded"]) for g in generations[2:]] == [
         ("visual", False),
         ("teacher_turn", True),
     ]
@@ -93,6 +97,12 @@ def test_export_has_attempts_in_order_but_no_private_content(
     assert exported["paper_title"] == "A Paper"
     assert exported["learner_messages"] == 1
     assert exported["feedback"]["clarity"] == 5
+    assert exported["tools"] == {
+        "initial": ["visual", "quiz"],
+        "final": ["visual", "quiz"],
+        "theme": "blue",
+        "changes": 0,
+    }
     assert [(a["attempt"], a["correct"]) for a in exported["quiz_attempts"]] == [
         (1, False),
         (2, True),

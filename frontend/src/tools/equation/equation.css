@@ -1,0 +1,67 @@
+/* The same column as a quiz (.quiz in styles.css). */
+.equation {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 1.5rem 1.5rem 2.5rem;
+}
+
+.equation-math {
+  overflow-x: auto;
+  padding: 1rem;
+  font-size: 1.2rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+/* KaTeX lays out stacked lines (gathered) with invisible full-width spacers. The last
+   one sits on top of the bottom line and would catch the pointer, so let the pointer
+   pass through KaTeX's layout boxes to the symbols inside them. */
+.equation-math .vlist { pointer-events: none; }
+.equation-math .vlist > span { pointer-events: auto; }
+
+.equation-math [data-part] {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 120ms, box-shadow 120ms;
+}
+
+.equation-math [data-part].is-active {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.equation-detail {
+  min-height: 5.5rem;
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid var(--accent);
+}
+
+.equation-detail h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+.equation-detail p { margin: 0.25rem 0 0; }
+.equation-path { color: var(--muted); font-size: 0.85rem; }
+
+.equation-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.equation-parts button {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.88rem;
+  border-radius: 999px;
+}
+
+.equation-parts button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.equation-sources { margin: 0; color: var(--muted); font-size: 0.9rem; }

@@ -1,15 +1,20 @@
 :root {
-  --bg: #faf8f4;
+  /* Neutrals carry a trace of the tint opposite the learner's color (src/themes.ts), so the
+   * accent stands out against them: with blue, a faint warm off-white. */
+  --bg: color-mix(in srgb, var(--contrast-bg) 10%, #fcfcfb);
   --surface: #ffffff;
   --ink: #23262b;
   --muted: #646a73;
-  --line: #e2ddd3;
+  --line: color-mix(in srgb, var(--contrast-bg) 25%, #e2e2df);
   --accent: #2f5d8a;
   --accent-soft: #e6eef6;
-  --user-bg: #efeae0;
+  --user-bg: color-mix(in srgb, var(--contrast-bg) 25%, #f4f4f2);
   --danger: #a3312b;
   --warn-bg: #fdf0cf;
   --warn-ink: #6b4e00;
+  /* A tint opposite the accent, for things set apart. Set per color in src/themes.ts. */
+  --contrast-bg: #fdf0cf;
+  --contrast-ink: #6b4e00;
   --right-bg: #e3f3e6;
   --right-ink: #1f6b34;
   --wrong-bg: #fbe9e7;
@@ -152,16 +157,21 @@ form .primary { margin-top: 1.4rem; }
 .chat-log { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 1.75rem 1.25rem 0.5rem; }
 .chat-thread, .chat-form { width: 100%; max-width: 46rem; margin-inline: auto; }
 .chat-thread > p { margin: 0 0 1rem; }
-.chat-empty { margin: clamp(1.5rem, 7vh, 4.5rem) auto 1.5rem; max-width: 34rem; text-align: center; }
-.chat-empty h2 { font-size: 1.4rem; font-weight: 600; }
-.chat-empty p { max-width: 28rem; margin: 0.5rem auto 0; }
-.chat-empty .eyebrow { margin: 0 0 0.55rem; font-size: 0.75rem; letter-spacing: 0.04em; }
-.chat-empty .welcome-summary { margin-top: 0.9rem; color: var(--muted); font-size: 0.95rem; }
-.welcome-actions { display: grid; justify-items: center; gap: 0.75rem; margin-top: 1.5rem; }
-.welcome-actions > button { max-width: 100%; }
+/* The welcome sits in the middle of the empty chat, a little above center. */
+.chat-thread:has(> .chat-empty) { display: flex; flex-direction: column; justify-content: center; min-height: 100%; padding-bottom: 6vh; }
+.chat-empty { margin: 1.5rem auto; max-width: 34rem; text-align: center; }
+.chat-empty h2 { margin: 0; font-size: 1.45rem; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.chat-empty p { max-width: 30rem; margin: 0.5rem auto 0; }
+.chat-empty .eyebrow { min-height: 0; margin: 0 auto 0.6rem; padding: 0; color: var(--accent); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
+.chat-empty .welcome-summary { margin-top: 0.85rem; color: var(--muted); font-size: 0.95rem; line-height: 1.55; text-wrap: pretty; }
+.welcome-actions { display: grid; justify-items: center; gap: 0.8rem; margin-top: 1.6rem; }
+.welcome-actions > button { max-width: 100%; padding: 0.6rem 1.15rem; }
 .welcome-secondary { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; }
-.welcome-secondary button { padding: 0.3rem 0.7rem; color: var(--muted); font-size: 0.85rem; background: none; border-radius: 999px; }
-.chat-empty .welcome-hint { margin-top: 1rem; color: var(--muted); font-size: 0.8rem; }
+.welcome-secondary button { padding: 0.38rem 0.85rem; color: var(--ink); font-size: 0.86rem; background: var(--surface); border-color: var(--line); border-radius: 999px; }
+.welcome-secondary button:hover:enabled { background: var(--accent-soft); border-color: var(--accent); }
+.picked-tools { margin: 1.1rem 0 0; color: var(--muted); font-size: 0.78rem; }
+.link-button { padding: 0; color: var(--accent); font: inherit; text-decoration: underline; background: none; border: none; }
+.link-button:hover { text-decoration-thickness: 2px; }
 .message { margin-bottom: 1.25rem; overflow-wrap: anywhere; }
 .message p { margin: 0 0 0.6rem; }
 .message p:last-child { margin-bottom: 0; }
@@ -268,6 +278,11 @@ form .primary { margin-top: 1.4rem; }
 .artifact-tab[aria-selected="true"] { font-weight: 600; color: var(--ink); border-bottom-color: var(--accent); }
 .artifact-tab:focus-visible { outline-offset: -2px; }
 .icon-button { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; color: var(--muted); background: none; border: none; }
+.panel-notice { display: flex; flex: none; align-items: center; gap: 0.6rem; padding: 0.4rem 0.65rem 0.4rem 1rem; font-size: 0.85rem; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.panel-notice > span { flex: 1; }
+.panel-notice > button:not(.icon-button) { padding: 0.15rem 0.6rem; font-size: 0.82rem; }
+.panel-notice .icon-button { width: 1.6rem; height: 1.6rem; }
+.header-actions > .icon-button { padding: 0; }
 .icon-button:hover { color: var(--ink); background: var(--bg); }
 .icon-button svg { width: 1.1rem; height: 1.1rem; }
 
@@ -440,6 +455,7 @@ form .primary { margin-top: 1.4rem; }
 .learning-tools-panel { position: absolute; left: 0; bottom: calc(100% + 0.5rem); z-index: 5; display: grid; min-width: 12rem; padding: 0.4rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
 .learning-tools-panel button { padding: 0.5rem 0.65rem; text-align: left; border: none; background: none; font-size: 0.88rem; }
 .learning-tools-panel button:hover:enabled { background: var(--accent-soft); }
+.learning-tools-panel .customize-tools { margin-top: 0.3rem; padding-top: 0.6rem; color: var(--muted); border-top: 1px solid var(--line); border-radius: 0; }
 .tag {
   margin-left: 0.45rem;
   padding: 0.05rem 0.4rem;
@@ -471,6 +487,41 @@ form .primary { margin-top: 1.4rem; }
   border-radius: 12px;
 }
 .source-viewer::backdrop { background: rgb(35 38 43 / 0.4); }
+
+.customize {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.customize::backdrop { background: rgb(35 38 43 / 0.4); }
+.customize-body { padding: 1.25rem; }
+.customize h2 { margin: 0 0 0.3rem; font-size: 1.15rem; }
+.customize-body > .muted { margin: 0 0 0.9rem; font-size: 0.88rem; }
+.customize-note { margin: -0.3rem 0 0.9rem; padding: 0.5rem 0.75rem; font-size: 0.88rem; background: var(--accent-soft); border-radius: 8px; }
+.customize fieldset { margin: 0; padding: 0; border: none; }
+.tool-options { display: grid; gap: 0.25rem; }
+.tool-option, .swatch-option { margin: 0; font-weight: 400; }
+.tool-option { display: flex; gap: 0.65rem; align-items: flex-start; padding: 0.5rem 0.6rem; border-radius: 8px; cursor: pointer; }
+.tool-option:hover { background: var(--bg); }
+.tool-option input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0.15rem 0 0; accent-color: var(--accent); }
+.tool-option strong { font-weight: 600; }
+.tool-blurb, .tool-reason { display: block; font-size: 0.85rem; }
+.tool-blurb { color: var(--muted); }
+.tool-reason { margin-top: 0.15rem; color: var(--ink); font-style: italic; }
+.theme-options { margin-top: 1rem !important; }
+.theme-options legend { margin-bottom: 0.5rem; font-weight: 600; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 0.4rem; }
+.swatch-option { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.7rem 0.35rem 0.45rem; font-size: 0.88rem; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.swatch-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.swatch-option:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.swatch-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch { width: 1.1rem; height: 1.1rem; border-radius: 50%; }
+.theme-note { margin: 0.6rem 0 0; color: var(--muted); font-size: 0.82rem; }
+.customize-actions { display: flex; justify-content: flex-end; margin-top: 1.1rem; }
 .source-body { padding: 1.25rem; }
 .source-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .source-viewer blockquote {
@@ -523,6 +574,7 @@ form .primary { margin-top: 1.4rem; }
 
 @media (pointer: coarse) {
   .glossary button, .learning-tools > summary, .budget-status > summary { min-height: 44px; }
+  .tool-option { padding-block: 0.7rem; }
 }
 
 /* Animate only the changed control or newly revealed explanation. Closing stays

@@ -2,9 +2,10 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 SessionStatus = Literal["preparing", "ready", "failed", "interrupted"]
+BUILT_IN_CONTEXT_KINDS = {"visual", "quiz", "argument"}  # Plus each plug-in tool's name.
 ChatStatus = Literal["idle", "thinking", "failed", "interrupted"]
 SOURCES = "Optional supporting passage IDs."
 MAX_QUIZ_ATTEMPTS = 2  # A second wrong answer reveals the correct one.
@@ -220,6 +221,16 @@ class PublicQuiz(BaseModel):
     questions: list[PublicQuestion]
 
 
+class PublicArtifact(BaseModel):
+    """An artifact made by a plug-in tool (app/tools), as the browser may see it."""
+
+    kind: str
+    id: str
+    title: str
+    message_id: int | None
+    data: dict  # The tool's public view of its record.
+
+
 class QuizAnswerRequest(BaseModel):
     question_id: str
     selected: int = Field(ge=0)
@@ -230,8 +241,17 @@ class MessageContextRef(BaseModel):
     """A client may identify selected content, but cannot supply its description."""
 
     model_config = {"extra": "forbid"}
-    kind: Literal["visual", "quiz", "argument"]
+    kind: str = Field(description="visual, quiz, argument, or a plug-in tool's name.")
     id: str = Field(min_length=1, max_length=100)
+
+    @field_validator("kind")
+    @classmethod
+    def known_kind(cls, kind: str) -> str:
+        from . import tools  # Imported here because the tools import these schemas.
+
+        if kind not in BUILT_IN_CONTEXT_KINDS and kind not in tools.names():
+            raise ValueError(f"Unknown kind of selected content: {kind}.")
+        return kind
 
 
 class MessageContext(MessageContextRef):
@@ -269,6 +289,53 @@ class Feedback(BaseModel):
         return self
 
 
+# The six learning tools, in tab order; ties in personalizing are broken in this order.
+TOOL_IDS = ("visual", "quiz", "equation", "picture", "primer", "linkup")
+TOOL_LABELS = {
+    "visual": "Visuals",
+    "quiz": "Quizzes",
+    "equation": "Equations",
+    "picture": "Big picture",
+    "primer": "Primers",
+    "linkup": "Linkup",
+}
+THEMES = ("blue", "teal", "green", "plum", "rust", "slate", "rose", "ochre")
+
+
+class Preferences(BaseModel):
+    """The learner's tools and color (see app/personalize.py)."""
+
+    tools: list[str]  # Enabled tools, best fit first.
+    reasons: dict[str, str] = {}  # Why each tool suits this learner.
+    theme: str = "blue"
+    theme_reason: str = ""
+    initial_tools: list[str] = []  # As first chosen, for the export.
+    initial_theme: str = "blue"  # As first chosen, labeled in the color picker.
+    changes: int = 0  # How many times the learner changed their tools or color.
+
+
+class PreferencesUpdate(BaseModel):
+    """A change from the browser. Either part may be left out."""
+
+    tools: list[str] | None = None
+    theme: str | None = None
+
+    @field_validator("tools")
+    @classmethod
+    def known_tools(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None:
+            if len(set(value)) != len(value) or not set(value) <= set(TOOL_IDS):
+                raise ValueError(f"Choose distinct tools from: {', '.join(TOOL_IDS)}.")
+        return value
+
+    @field_validator("theme")
+    @classmethod
+    def known_theme(cls, value: str | None) -> str | None:
+        if value is not None and value not in THEMES:
+            raise ValueError(f"Choose a color from: {', '.join(THEMES)}.")
+        return value
+
+
 class SessionView(BaseModel):
     """What the browser may see about a session."""
 
@@ -285,4 +352,6 @@ class SessionView(BaseModel):
     chat_error: str | None
     visuals: list[PublicVisual]
     quizzes: list[PublicQuiz]
+    artifacts: list[PublicArtifact] = []  # From plug-in tools, oldest first.
     feedback: Feedback | None
+    preferences: Preferences

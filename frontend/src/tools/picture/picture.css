@@ -1,0 +1,123 @@
+/* The same column as an equation breakdown (../equation/equation.css), a little wider. */
+.picture {
+  display: grid;
+  gap: 1rem;
+  max-width: 56rem;
+  margin-inline: auto;
+  padding: 1.25rem 1.5rem 2.5rem;
+}
+
+.picture-modes {
+  display: inline-flex;
+  justify-self: start;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.picture-modes button {
+  padding: 0.3rem 0.9rem;
+  font-size: 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.picture-modes button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* The painting scales with the panel; hotspots are placed in percentages of it. */
+.picture-frame {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  user-select: none;
+}
+
+.picture-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.picture-missing {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+
+.picture-hotspot {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.picture-frame:not(.is-playing) .picture-hotspot:hover {
+  border-color: rgb(255 255 255 / 0.85);
+}
+
+.picture-hotspot:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Dims everything but the chosen object. */
+.picture-spotlight {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow: 0 0 0 200vmax rgb(20 24 32 / 0.5), inset 0 0 0 3px #fff;
+  pointer-events: none;
+  transition: all 160ms ease-out;
+}
+
+.picture-detail,
+.picture-game {
+  min-height: 6rem;
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid var(--accent);
+}
+
+.picture-detail h3,
+.picture-game h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+.picture-detail p,
+.picture-game p { margin: 0.25rem 0 0; }
+.picture-painted,
+.picture-score,
+.picture-sources { color: var(--muted); font-size: 0.9rem; }
+.picture-clue { font-size: 1.05rem; }
+.picture-note { color: var(--danger); }
+.picture-game button { margin-top: 0.75rem; }
+
+.picture-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picture-parts button {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.88rem;
+  border-radius: 999px;
+}
+
+.picture-parts button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}

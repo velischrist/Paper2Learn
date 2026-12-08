@@ -3,11 +3,25 @@ import { join } from "node:path";
 
 const SAMPLE = join(import.meta.dirname, "sample-paper.pdf");
 
-async function uploadSample(page: Page) {
+const ALL_TOOLS = ["visual", "quiz", "equation", "picture", "primer", "linkup"];
+
+/**
+ * Upload the sample paper. Most journeys want every tool, so they're all switched on
+ * unless `allTools` is false; then the tools are those picked from `background`.
+ */
+async function uploadSample(page: Page, { background = "", allTools = true } = {}) {
   await page.goto("/");
   await page.setInputFiles("#paper", SAMPLE);
+  if (background) await page.fill("#background", background);
   await page.getByRole("button", { name: "Create my guide" }).click();
   await expect(page.locator(".teacher")).toBeVisible();
+  if (allTools) {
+    const id = new URL(page.url()).searchParams.get("session");
+    const response = await page.request.put(`/api/sessions/${id}/preferences`, { data: { tools: ALL_TOOLS } });
+    expect(response.ok()).toBe(true);
+    await page.reload();
+    await expect(page.locator(".teacher")).toBeVisible();
+  }
 }
 
 /** Change what the browser sees for this session, to simulate a server-side failure. */
@@ -232,7 +246,10 @@ test("the argument shows the selected step using pointer and keyboard", async ({
 test("learning tools move into the menu after the first message", async ({ page }) => {
   await uploadSample(page);
   await expect(page.getByRole("button", { name: "Walk me through the main idea", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Explain more simply", exact: true })).toBeHidden();
+  const starts = page.getByRole("group", { name: "Other starting points", exact: true });
+  for (const name of ["Show me visually", "Quiz me", "Break down an equation", "Show the big picture", "Teach me what the paper assumes", "Play Linkup"]) {
+    await expect(starts.getByRole("button", { name, exact: true })).toBeVisible();
+  }
   await page.fill("#chat-input", "What is the main idea?");
   await page.keyboard.press("Enter");
   await expect(page.locator(".teacher-message")).toHaveCount(1);
@@ -241,10 +258,10 @@ test("learning tools move into the menu after the first message", async ({ page 
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.click();
   const menu = page.getByRole("group", { name: "Learning tools", exact: true });
-  for (const name of ["Show me visually", "Quiz me", "Explain more simply"]) {
+  for (const name of ["Show me visually", "Quiz me", "Break down an equation", "Show the big picture", "Teach me what the paper assumes", "Play Linkup"]) {
     await expect(menu.getByRole("button", { name, exact: true })).toBeEnabled();
   }
-  await menu.getByRole("button", { name: "Explain more simply", exact: true }).click();
+  await menu.getByRole("button", { name: "Break down an equation", exact: true }).click();
   await expect(page.locator(".teacher-message")).toHaveCount(2);
   await expect(menu).toBeHidden();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -575,7 +592,7 @@ test("the chat and the panel scroll on their own in a fixed page", async ({ page
 
 test("visuals share one tab, and chat cards pick the right one", async ({ page }) => {
   await uploadSample(page);
-  await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(8);
   await tab(page, "Visuals").click();
   await expect(activePane(page)).toContainText("No visualizations yet");
   await tab(page, "Quizzes").click();
@@ -589,7 +606,7 @@ test("visuals share one tab, and chat cards pick the right one", async ({ page }
   await visualFrame(page).locator("#mock-slider").fill("7");
 
   await suggest(page, "Show me visually");
-  await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(8);
   const menu = page.getByRole("menu", { name: "Browse visuals", exact: true });
   await page.getByRole("button", { name: "Browse visuals", exact: true }).click();
   await expect(menu.getByRole("menuitemradio")).toHaveCount(2);
@@ -725,4 +742,526 @@ test("a failed reply shows an error, offers a retry, and keeps the guide", async
 test("an unknown session is explained", async ({ page }) => {
   await page.goto("/?session=doesnotexist");
   await expect(page.getByRole("alert")).toContainText("no longer exists");
+});
+
+test("an equation breakdown opens in its own tab and explains each part", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await uploadSample(page);
+  await tab(page, "Equations").click();
+  await expect(activePane(page)).toContainText("No equation breakdowns yet");
+
+  await suggest(page, "Break down an equation");
+  await expect(tab(page, "Equations")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".artifact-card")).toHaveCount(1);
+  await expect(page.locator(".artifact-card")).toContainText("Equation");
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Equation breakdown");
+
+  // Hovering a part of the rendered equation explains it.
+  const pane = activePane(page);
+  const detail = pane.locator(".equation-detail");
+  await expect(detail).toContainText("Hover over or tap");
+  await pane.locator('.equation-math [data-part="slope"]').first().hover();
+  await expect(detail).toContainText("[MOCK] Slope");
+  await expect(detail).toContainText("Effect on the result");
+  await expect(pane.locator('.equation-math [data-part="slope"].is-active')).toHaveCount(1);
+
+  // The keyboard reaches every part through the list below it.
+  const intercept = pane.getByRole("button", { name: "[MOCK] Intercept", exact: true });
+  await intercept.focus();
+  await expect(intercept).toHaveAttribute("aria-pressed", "true");
+  await expect(detail).toContainText("[MOCK] Intercept");
+
+  // The breakdown scopes the next question, like a visual or quiz.
+  await expect(page.locator(".chat-context")).toContainText("[MOCK] Equation breakdown");
+  const sent = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith("/messages"),
+  );
+  await page.fill("#chat-input", "Why is there a slope?");
+  await page.keyboard.press("Enter");
+  expect((await sent).postDataJSON().context).toMatchObject({ kind: "equation" });
+  await expect(page.locator(".teacher-message")).toHaveCount(2);
+
+  // It comes back after a reload.
+  await page.reload();
+  await tab(page, "Equations").click();
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Equation breakdown");
+  expect(errors).toEqual([]);
+});
+
+test("every line of a stacked equation can be hovered, the last one included", async ({ page }) => {
+  // Several equations on their own lines, like the d-pixel and its mask.
+  await page.route("**/api/sessions/*", async (route) => {
+    try {
+      const response = await route.fetch();
+      const session = await response.json();
+      for (const artifact of session.artifacts ?? []) {
+        if (artifact.kind !== "equation") continue;
+        artifact.data.latex = String.raw`\begin{gathered} \htmlData{part=output}{y} = \htmlData{part=slope}{m}\,\htmlData{part=input}{x} \\ \htmlData{part=intercept}{b} \in \{0,1\}^{T} \end{gathered}`;
+      }
+      await route.fulfill({ response, json: session });
+    } catch {
+      // The page reloaded while this request was in flight.
+    }
+  });
+  await uploadSample(page);
+  await suggest(page, "Break down an equation");
+  const pane = activePane(page);
+  const detail = pane.locator(".equation-detail");
+  // Hovering checks that the part itself receives the pointer, not something over it.
+  await pane.locator('.equation-math [data-part="intercept"]').hover({ timeout: 5000 });
+  await expect(detail).toContainText("[MOCK] Intercept");
+  await pane.locator('.equation-math [data-part="slope"]').hover({ timeout: 5000 });
+  await expect(detail).toContainText("[MOCK] Slope");
+});
+
+test("choosing an equation part from its list brings the equation back into view", async ({ page }) => {
+  await uploadSample(page);
+  await suggest(page, "Break down an equation");
+  const pane = activePane(page);
+  const scroller = pane.locator(".group-item.active");
+  await scroller.evaluate((element) => {
+    (element.querySelector(".equation") as HTMLElement).style.paddingBottom = "2000px";
+    element.scrollTop = element.scrollHeight;
+  });
+  const slope = pane.locator('.equation-math [data-part="slope"]').first();
+  await expect(slope).not.toBeInViewport();
+  await pane.getByRole("button", { name: /Slope/ }).click();
+  await expect(slope).toBeInViewport();
+  await expect(slope).toHaveClass(/is-active/);
+});
+
+test("a big picture opens in its own tab, and exploring it spotlights each piece", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await uploadSample(page);
+  await tab(page, "Big picture").click();
+  await expect(activePane(page)).toContainText("No big pictures yet");
+
+  await suggest(page, "Show the big picture");
+  await expect(tab(page, "Big picture")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".artifact-card")).toHaveCount(1);
+  await expect(page.locator(".artifact-card")).toContainText("Big picture");
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Big picture");
+
+  // The painting is served by the backend and loads.
+  const pane = activePane(page);
+  const painting = pane.locator(".picture-frame img");
+  await expect(painting).toBeVisible();
+  await expect.poll(() => painting.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1600);
+  await expect(pane.locator(".picture-hotspot")).toHaveCount(3);
+
+  // Hovering an object spotlights it and explains its role.
+  const detail = pane.locator(".picture-detail");
+  await expect(detail).toContainText("Hover over or tap");
+  await pane.locator('.picture-hotspot[data-part="method"]').hover();
+  await expect(detail).toContainText("[MOCK] Method");
+  await expect(detail).toContainText("In the painting: the green square");
+  await expect(detail).toContainText("Role in the big picture");
+  await expect(pane.locator(".picture-spotlight")).toBeVisible();
+
+  // The keyboard reaches every piece through the list below it.
+  const result = pane.getByRole("button", { name: "[MOCK] Result", exact: true });
+  await result.focus();
+  await expect(result).toHaveAttribute("aria-pressed", "true");
+  await expect(detail).toContainText("[MOCK] Result");
+
+  // The picture scopes the next question, like a visual or quiz.
+  await expect(page.locator(".chat-context")).toContainText("[MOCK] Big picture");
+  const sent = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith("/messages"),
+  );
+  await page.fill("#chat-input", "Why does the method matter?");
+  await page.keyboard.press("Enter");
+  expect((await sent).postDataJSON().context).toMatchObject({ kind: "picture" });
+  await expect(page.locator(".teacher-message")).toHaveCount(2);
+
+  // It comes back after a reload.
+  await page.reload();
+  await tab(page, "Big picture").click();
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Big picture");
+  await expect(activePane(page).locator(".picture-frame img")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Find it asks for each piece by its clue and keeps score", async ({ page }) => {
+  await uploadSample(page);
+  await suggest(page, "Show the big picture");
+  const pane = activePane(page);
+  await pane.getByRole("button", { name: "Find it", exact: true }).click();
+  const game = pane.locator(".picture-game");
+  await expect(game).toContainText("Clue 1 of 3");
+  await expect(pane.locator(".picture-parts")).toHaveCount(0); // It would give answers away.
+
+  // The mock clues name their shapes, so the test can play: "[MOCK] Find the blue circle."
+  const objects: Record<string, string> = { "blue circle": "input", "green square": "method", "orange triangle": "result" };
+  for (let round = 1; round <= 3; round += 1) {
+    const clue = await game.locator(".picture-clue").innerText();
+    const answer = Object.entries(objects).find(([shape]) => clue.includes(shape))![1];
+    if (round === 1) {
+      // A wrong guess resets the streak and says what was tapped.
+      const wrong = Object.values(objects).find((id) => id !== answer)!;
+      await pane.locator(`.picture-hotspot[data-part="${wrong}"]`).click();
+      await expect(game).toContainText("Not that one");
+    }
+    await pane.locator(`.picture-hotspot[data-part="${answer}"]`).click();
+    await expect(game).toContainText("Found it!");
+    await expect(pane.locator(".picture-spotlight")).toBeVisible();
+    await game.getByRole("button", { name: round < 3 ? "Next clue" : "See your score" }).click();
+  }
+  await expect(game).toContainText("You found all 3!");
+  await expect(game).toContainText("2 on the first try. Best streak: 2.");
+  await game.getByRole("button", { name: "Play again" }).click();
+  await expect(game).toContainText("Clue 1 of 3");
+});
+
+test("a small object inside a larger one wins the tap, and has room to be tapped", async ({ page }) => {
+  // An arch with a tiny figure under it, like ResNet's craftsman under the belt.
+  await page.route("**/api/sessions/*", async (route) => {
+    try {
+      const response = await route.fetch();
+      const session = await response.json();
+      for (const artifact of session.artifacts ?? []) {
+        if (artifact.kind !== "picture") continue;
+        const [arch, figure] = artifact.data.parts;
+        arch.box = { left: 0.2, top: 0.1, width: 0.5, height: 0.8 };
+        figure.box = { left: 0.42, top: 0.5, width: 0.02, height: 0.04 };
+      }
+      await route.fulfill({ response, json: session });
+    } catch {
+      // The page reloaded while this request was in flight.
+    }
+  });
+  await uploadSample(page);
+  await suggest(page, "Show the big picture");
+  const pane = activePane(page);
+  const figure = pane.locator('.picture-hotspot[data-part="method"]');
+  const frame = await pane.locator(".picture-frame").boundingBox();
+  const box = (await figure.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(frame!.width * 0.08 - 1);
+  expect(box.height).toBeGreaterThanOrEqual(frame!.height * 0.12 - 1);
+
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(pane.locator(".picture-detail")).toContainText("[MOCK] Method");
+  // Outside the figure but inside the arch picks the arch.
+  await page.mouse.click(frame!.x + frame!.width * 0.25, frame!.y + frame!.height * 0.2);
+  await expect(pane.locator(".picture-detail")).toContainText("[MOCK] Input");
+});
+
+test("on a phone a big picture fits the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await uploadSample(page);
+  await suggest(page, "Show the big picture");
+  await page.locator(".artifact-card").click();
+  const pane = activePane(page);
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Big picture");
+  await expect(pane.locator(".picture-frame img")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await pane.getByRole("button", { name: "[MOCK] Result", exact: true }).click();
+  await expect(pane.locator(".picture-spotlight")).toBeInViewport();
+});
+
+test("a primer opens in its own tab as a short chapter with answers to reveal", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await uploadSample(page);
+  await tab(page, "Primers").click();
+  await expect(activePane(page)).toContainText("No primers yet");
+
+  await suggest(page, "Teach me what the paper assumes");
+  await expect(tab(page, "Primers")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".artifact-card")).toContainText("Primer");
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Primer");
+
+  const pane = activePane(page);
+  await expect(pane.locator(".primer-badge")).toHaveText("Background, not from this paper");
+  await expect(pane.locator(".primer-why")).toContainText("Why you need it");
+  await expect(pane.getByRole("heading", { name: "[MOCK] How it works" })).toBeVisible();
+  await expect(pane.getByRole("region", { name: "Worked example" }).locator("li")).toHaveCount(2);
+  await expect(pane.locator(".primer-takeaways li")).toHaveCount(3);
+  await expect(pane.locator(".primer-example .katex")).toHaveCount(1);
+
+  // Answers stay hidden until asked for, by mouse or keyboard.
+  const first = pane.locator(".primer-check").first();
+  await expect(first.getByText("[MOCK] First answer.")).toBeHidden();
+  await first.locator("summary").click();
+  await expect(first.getByText("[MOCK] First answer.")).toBeVisible();
+  const second = pane.locator(".primer-check").nth(1);
+  await second.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(second.getByText("[MOCK] Second answer.")).toBeVisible();
+
+  // The primer scopes the next question, like a visual or quiz.
+  await expect(page.locator(".chat-context")).toContainText("[MOCK] Primer");
+  const sent = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith("/messages"),
+  );
+  await page.fill("#chat-input", "Can you say more about step two?");
+  await page.keyboard.press("Enter");
+  expect((await sent).postDataJSON().context).toMatchObject({ kind: "primer" });
+  expect(errors).toEqual([]);
+});
+
+test("all eight tabs stay reachable at the narrowest panel and on a phone", async ({ page }) => {
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await uploadSample(page);
+    if (width === 390) await page.getByRole("button", { name: "Learning panel", exact: true }).click();
+    const tabs = page.getByRole("tablist").getByRole("tab");
+    await expect(tabs).toHaveCount(8);
+    // The page itself never scrolls sideways; the tab bar may scroll inside itself.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await tab(page, "Primers").click();
+    await expect(tab(page, "Primers")).toBeInViewport();
+    await expect(activePane(page)).toContainText("No primers yet");
+  }
+});
+
+const tile = (page: Page, name: string) =>
+  activePane(page).locator(".linkup-grid").getByRole("button", { name, exact: true });
+
+async function pick(page: Page, names: string[]) {
+  const deselect = activePane(page).getByRole("button", { name: "Deselect", exact: true });
+  if (await deselect.isEnabled()) await deselect.click();
+  for (const name of names) await tile(page, name).click();
+  await activePane(page).getByRole("button", { name: "Submit", exact: true }).click();
+}
+
+test("Linkup is played by finding three groups and the three outsiders", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await uploadSample(page);
+  await suggest(page, "Play Linkup");
+  await expect(tab(page, "Linkup")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".artifact-heading h2")).toHaveText("[MOCK] Linkup");
+  const pane = activePane(page);
+  await expect(pane.locator(".linkup-tile")).toHaveCount(12);
+  await expect(pane.locator(".linkup-topic")).toHaveText("Topic: [MOCK] The whole paper");
+  const message = pane.locator(".linkup-message");
+  const mistakes = pane.locator(".linkup-mistakes");
+  await expect(mistakes).toHaveAttribute("aria-label", "4 mistakes left");
+
+  // Submit is only possible with three tiles.
+  await tile(page, "Apple").click();
+  await expect(pane.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
+
+  // Two of the three right is a near miss, and costs a mistake.
+  await tile(page, "Pear").click();
+  await tile(page, "Red").click();
+  await pane.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(message).toHaveText("Two of three are right.");
+  await expect(mistakes).toHaveAttribute("aria-label", "3 mistakes left");
+  // The same guess again is free.
+  await pane.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(message).toHaveText("You already tried those three.");
+  await expect(mistakes).toHaveAttribute("aria-label", "3 mistakes left");
+  // Outsiders count as a group, so two of them plus a paper term is a near miss too.
+  await pick(page, ["Tuesday", "Piano", "Apple"]);
+  await expect(message).toHaveText("Two of three are right.");
+  await expect(mistakes).toHaveAttribute("aria-label", "2 mistakes left");
+
+  // Each group found locks in with its concept and a reason.
+  await pick(page, ["Apple", "Pear", "Plum"]);
+  await expect(message).toHaveText("Found it: [MOCK] Fruit.");
+  await expect(pane.locator(".linkup-solved")).toContainText("Warm-up");
+  await pane.locator(".linkup-solved summary").first().click();
+  await expect(pane.locator(".linkup-solved")).toContainText("[MOCK] Placeholder");
+  await pick(page, ["Tuesday", "Piano", "Cloud"]);
+  await expect(message).toContainText("Close reader!");
+  const outsiders = pane.locator(".linkup-outsiders");
+  await expect(outsiders).toContainText("Not in this paper");
+  await outsiders.locator("summary").click();
+  await expect(outsiders).toContainText("Tuesday looks like [MOCK] Fruit, but [MOCK] It isn't in this paper.");
+  // The third group found completes the fourth: its tiles can only go together.
+  await pick(page, ["Red", "Blue", "Green"]);
+  await expect(message).toHaveText("Found it: [MOCK] Colors. The last three make [MOCK] Animals.");
+  await expect(pane.locator(".linkup-solved > li")).toHaveCount(4);
+  await expect(pane.locator(".linkup-solved > li.is-missed")).toHaveCount(0);
+  const end = pane.locator(".linkup-end");
+  await expect(end).toContainText("Solved!");
+  await expect(end).toContainText("4 of 4 groups found with 2 mistakes. You found the outsiders.");
+  await expect(pane.locator(".linkup-grid")).toHaveCount(0);
+
+  await end.getByRole("button", { name: "Play again" }).click();
+  await expect(pane.locator(".linkup-tile")).toHaveCount(12);
+  await expect(mistakes).toHaveAttribute("aria-label", "4 mistakes left");
+  expect(errors).toEqual([]);
+});
+
+test("when the outsiders are left last, they complete themselves", async ({ page }) => {
+  await uploadSample(page);
+  await suggest(page, "Play Linkup");
+  for (const group of [["Apple", "Pear", "Plum"], ["Red", "Blue", "Green"], ["Cat", "Dog", "Cow"]]) await pick(page, group);
+  const pane = activePane(page);
+  await expect(pane.locator(".linkup-message")).toHaveText("Found it: [MOCK] Animals. The last three are the outsiders.");
+  await expect(pane.locator(".linkup-end")).toContainText("4 of 4 groups found with 0 mistakes. You found the outsiders.");
+});
+
+test("running out of mistakes in Linkup reveals every group, and the keyboard can play", async ({ page }) => {
+  await uploadSample(page);
+  await suggest(page, "Play Linkup");
+  const pane = activePane(page);
+  await pick(page, ["Apple", "Pear", "Plum"]);
+  // Four different wrong guesses, made from the keyboard.
+  for (const guess of [["Red", "Cat", "Tuesday"], ["Blue", "Dog", "Piano"], ["Green", "Cow", "Cloud"], ["Red", "Dog", "Cloud"]]) {
+    const deselect = pane.getByRole("button", { name: "Deselect", exact: true });
+    if (await deselect.isEnabled()) {
+      await deselect.focus();
+      await page.keyboard.press("Enter");
+    }
+    for (const name of guess) {
+      await tile(page, name).focus();
+      await page.keyboard.press("Enter");
+    }
+    await pane.getByRole("button", { name: "Submit", exact: true }).focus();
+    await page.keyboard.press("Enter");
+  }
+  const end = pane.locator(".linkup-end");
+  await expect(end).toContainText("Out of mistakes");
+  await expect(end).toContainText("1 of 4 groups found with 4 mistakes.");
+  await expect(pane.locator(".linkup-solved > li")).toHaveCount(4);
+  await expect(pane.locator(".linkup-solved > li.is-missed")).toHaveCount(3);
+  await expect(pane.locator(".linkup-outsiders")).toContainText("Tuesday · Piano · Cloud");
+});
+
+test("a Linkup board fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await uploadSample(page);
+  await suggest(page, "Play Linkup");
+  await page.locator(".artifact-card").click();
+  await expect(activePane(page).locator(".linkup-tile")).toHaveCount(12);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const box = await tile(page, "Tuesday").boundingBox();
+  expect(box!.width).toBeGreaterThan(60);
+});
+
+// Tools and color picked from the learner's background (backend/app/personalize.py).
+// Mock mode uses the keyword rules, so these are predictable.
+
+const startingPoints = (page: Page) =>
+  page.getByRole("group", { name: "Other starting points", exact: true }).getByRole("button");
+const panelTabs = (page: Page) => page.getByRole("tablist").getByRole("tab");
+const customize = (page: Page) => page.getByRole("dialog", { name: "Your learning tools", exact: true });
+const accent = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+
+test("without a background the learner starts with Visuals and Quizzes", async ({ page }) => {
+  await uploadSample(page, { allTools: false });
+  await expect(startingPoints(page)).toHaveText(["Show me visually", "Quiz me"]);
+  await expect(panelTabs(page)).toHaveText(["Guide", "Paper", "Visuals", "Quizzes"]);
+  // The welcome is centered.
+  const chat = (await page.locator(".chat-empty").boundingBox())!;
+  const eyebrow = (await page.locator(".chat-empty .eyebrow").boundingBox())!;
+  expect(Math.abs(eyebrow.x + eyebrow.width / 2 - (chat.x + chat.width / 2))).toBeLessThan(2);
+  await expect(page.locator(".picked-tools")).toHaveText("Picked for you · Change");
+  expect(await accent(page)).toBe("#2f5d8a");
+});
+
+test("a background that asks for math starts with Equations, in the color it names", async ({ page }) => {
+  await uploadSample(page, { background: "Economist. I love math. Favorite color: green", allTools: false });
+  await expect(startingPoints(page)).toHaveText(["Break down an equation", "Show me visually"]);
+  await expect(panelTabs(page)).toHaveText(["Guide", "Paper", "Visuals", "Equations"]);
+  expect(await accent(page)).toBe("#386834");
+
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(customize(page).locator(".theme-note")).toHaveText("Green was chosen for you: You mentioned this color.");
+});
+
+test("hiding a tab keeps what was made there, and Undo brings it back", async ({ page }) => {
+  await uploadSample(page, { allTools: false });
+  await suggest(page, "Show me visually");
+  await expect(tab(page, "Visuals")).toHaveAttribute("aria-selected", "true");
+
+  // Tabs have no hide button; Delete on the focused tab hides it.
+  await expect(page.getByRole("tablist").getByRole("button")).toHaveCount(0);
+  await tab(page, "Visuals").focus();
+  await page.keyboard.press("Delete");
+  await expect(tab(page, "Visuals")).toHaveCount(0);
+  await expect(tab(page, "Guide")).toHaveAttribute("aria-selected", "true");
+  const notice = page.locator(".panel-notice");
+  await expect(notice).toContainText("Visuals hidden. What you made there is kept.");
+
+  await notice.getByRole("button", { name: "Undo", exact: true }).click();
+  await tab(page, "Visuals").click();
+  await expect(activePane(page)).not.toContainText("No visualizations yet");
+  await expect(notice).toBeHidden();
+
+  // Focus stays in the tab list.
+  await tab(page, "Quizzes").click();
+  await page.keyboard.press("Delete");
+  await expect(tab(page, "Quizzes")).toHaveCount(0);
+  await expect(page.locator('[role="tab"]:focus')).toHaveCount(1);
+  expect((await readSession(page)).preferences.tools).toEqual(["visual"]);
+
+  // A card from a hidden tool asks the learner instead of adding the tool.
+  await tab(page, "Visuals").click();
+  await page.keyboard.press("Delete");
+  await page.locator(".teacher-message .artifact-card").first().click();
+  const dialog = customize(page);
+  await expect(dialog.getByRole("status")).toHaveText("Visuals is hidden. Tick it to see what you made with it.");
+  await expect(tab(page, "Visuals")).toHaveCount(0);
+  await dialog.getByRole("checkbox", { name: /^Visuals/ }).check();
+  await expect(tab(page, "Visuals")).toBeVisible();
+});
+
+test("tools can be changed in the dialog, and asking for a hidden one doesn't add it", async ({ page }) => {
+  await uploadSample(page, { allTools: false });
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  const dialog = customize(page);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(6);
+  await expect(dialog.locator(".tool-option", { hasText: "Visuals" })).toContainText("Picked for you");
+
+  await dialog.getByRole("checkbox", { name: /^Linkup/ }).check();
+  await dialog.getByRole("checkbox", { name: /^Quizzes/ }).uncheck();
+  await expect(tab(page, "Linkup")).toBeVisible();
+  await expect(tab(page, "Quizzes")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(startingPoints(page)).toHaveText(["Show me visually", "Play Linkup"]);
+  await expect(page.locator(".picked-tools")).toHaveText("Your tools · Change");
+
+  await sendTyped(page, "Quiz me on the main result");
+  await expect(tab(page, "Quizzes")).toHaveCount(0);
+  const session = await readSession(page);
+  expect(session.quizzes).toEqual([]);
+  expect(session.preferences.tools).toEqual(["visual", "linkup"]);
+  await page.getByRole("button", { name: "Learning tools", exact: true }).click();
+  const menu = page.getByRole("group", { name: "Learning tools", exact: true });
+  await expect(menu.getByRole("button")).toHaveText(["Show me visually", "Play Linkup", "Choose tools and color…"]);
+  await menu.getByRole("button", { name: "Choose tools and color…", exact: true }).click();
+  await expect(customize(page)).toBeVisible();
+});
+
+test("the color can be changed and stays after a reload", async ({ page }) => {
+  await uploadSample(page, { allTools: false });
+  await page.getByRole("button", { name: "Choose tools and color", exact: true }).click();
+  await customize(page).getByRole("radio", { name: "Plum", exact: true }).check();
+  await expect.poll(() => accent(page)).toBe("#6d3c77");
+  expect(await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--contrast-bg").trim())).toBe("#e9f2db");
+  await page.keyboard.press("Escape");
+  await expect(customize(page)).toBeHidden();
+
+  await page.reload();
+  await expect(page.locator(".teacher")).toBeVisible();
+  expect(await accent(page)).toBe("#6d3c77");
+  expect((await readSession(page)).preferences.changes).toBe(1);
+
+  await page.getByRole("button", { name: "Paper2Learn", exact: true }).click();
+  expect(await accent(page)).toBe("#2f5d8a"); // The home page stays blue.
+});
+
+test("choosing tools fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await uploadSample(page, { allTools: false });
+  await page.getByRole("button", { name: "Choose tools and color", exact: true }).click();
+  const dialog = customize(page);
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(700);
+  await dialog.getByRole("button", { name: "Done", exact: true }).scrollIntoViewIfNeeded();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+
+  await expect(customize(page)).toBeHidden();
 });
