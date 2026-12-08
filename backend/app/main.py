@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import budget, generation, ingestion, metrics, models, personalize, storage, teacher, visuals
+from . import budget, generation, ingestion, metrics, models, personalize, storage, study_access, teacher, visuals
 from .schemas import (
     Feedback,
     MessageRequest,
@@ -34,6 +34,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Paper2Learn", lifespan=lifespan)
+study_access.install_guard(app, "paper2learn", "/sessions")
 
 
 @app.get("/budget")

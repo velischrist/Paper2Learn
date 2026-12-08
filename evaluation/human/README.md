@@ -2,11 +2,46 @@
 
 A local pilot for December 8, 2026: a configurable number of participants, two CS papers each, ten minutes per paper. Each participant uses the **basic paper chatbot** for one paper and **Paper2Learn** for the other. This supersedes the earlier both-papers-with-Paper2Learn design and removes biology from the evaluation scope.
 
-The kit runs alongside the main app. The study runner is standard-library Python; the baseline uses the existing backend dependencies and model/budget transport. No changes to the main agent or frontend are required.
+The kit runs alongside the main app. The baseline shares the existing backend dependencies and model/budget transport. The questionnaire never sends assessment questions to a model; automatic preparation uploads only the assigned source PDF and learner background to the assigned learning app.
 
-The study is optional. For ordinary Paper2Learn use, run only `./dev.sh` and open port 5173; the app has no dependency on this runner and no required study questionnaire. To evaluate participants, start the additional baseline and study services below and enter through port 8766.
+The study is optional. For ordinary Paper2Learn use, run only `./dev.sh` and open port 5173; the app has no dependency on this runner and no required study questionnaire. For the study, use `./study.sh` and enter through port 8766.
 
-## Start the three local services
+## Self-serve setup for participants
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 20+ with npm](https://nodejs.org/en/download), and have Git and curl available. Use macOS, Linux, or WSL on Windows. Then:
+
+```sh
+git clone https://github.com/velischrist/Paper2Learn.git
+cd Paper2Learn
+./study.sh
+```
+
+The launcher asks for an OpenRouter key if one is not already configured, saves it locally in ignored `backend/.env`, installs project dependencies, caches the two study PDFs, starts the apps and study, and opens **http://127.0.0.1:8766**. Obtain the key from your inviter or use your own key with credit. Keep this terminal open throughout the study. First-run dependency installs can take several minutes. If a prerequisite is missing, the launcher explains what to install; it does not install system-wide tools automatically.
+
+Use **the participant code assigned by the person who invited you**. Each local installation knows only its own responses, so everyone must receive a unique code from a shared team list. The launcher offers P01–P06 by default. The team may use `./study.sh --participants 4` (or another count); distribute the same command, repository revision and participant plan to everyone. A code chooses both paper/condition orderings automatically.
+
+After each prequiz, preparation creates a fresh session with the correct PDF and the same background description for both approaches. Wait until preparation finishes, then click **Start learning**. That one button starts the timer and opens the assigned learning page in the same tab. A countdown is visible inside both learning apps. At the deadline, the page hides the paper, conversation, and artifacts and returns to the study for the interruption note and postquiz. Reopening or reloading a linked session does not extend its window; the backend also denies content and new actions outside the saved learning period. No uploads or session-link copying are needed. Source PDFs are pinned to Attention v7 and ResNet v1, verified against committed SHA-256 hashes, and cached in ignored `evaluation/human/paper-cache/`. The interface keeps the source content locked until the prequiz is submitted and Start learning is clicked. Personalized guides are generated fresh; earlier participants' conversations and quizzes are not reused. Initial preparation is outside the ten minutes; generation requested while learning counts toward the timer.
+
+At completion, or after stopping early, click **Download results ZIP** and send the file to **the person who invited you**. The file is not uploaded automatically. No repository write access or Git push is needed. Download again if needed. The ZIP contains only this participant's responses, scores, survey, linked app metrics, and provenance; it excludes API keys, resume credentials, raw databases, PDFs, chat text, and unrelated sessions. If app metrics cannot be read, the download still preserves responses and lists the missing metrics in its manifest. Keep the local files so a later download can include recovered metrics.
+
+Press `Ctrl+C` to stop all services. Restart the same command and use the same browser to resume. Submitted steps and prepared session IDs persist; the browser also keeps unsaved form drafts. Real self-serve responses are in `evaluation/human/data/selfserve-v6/`. Rehearsals use `evaluation/human/demo-data/selfserve-v6/`, including separate mock app data. Ordinary real app sessions continue using the existing app data directory and cumulative budget ledger.
+
+```sh
+# Free rehearsal; fake content and clearly labeled demo results.
+./study.sh --demo
+
+# Print the URL instead of opening a browser automatically.
+./study.sh --demo --no-open
+
+# New rehearsal folder, without deleting previous attempts.
+./study.sh --demo --data-dir /tmp/paper2learn-rehearsal
+```
+
+For a quick rehearsal, use **Return to study** in the learning-page countdown, then expand **Need to finish before the timer ends?** and enter “Testing the workflow”; this lets you continue without waiting ten minutes. Use the full time for real participants. Each study database has its own browser resume state. Switching between rehearsal, real data, or another data folder preserves the earlier session and shows the correct session or a fresh welcome screen automatically. Older saved links are checked before migration; a missing old session does not block enrollment. A temporary connection failure keeps the saved session and drafts available for retry.
+
+Use `--port`, `--baseline-port`, `--backend-port`, and `--frontend-port` if the default ports are occupied. Restore the same ports on resume because the saved study records the assigned app origins. All services bind locally. `./study.sh --help` lists options. Real preparation uses the configured OpenRouter models and existing spending cap; `--demo` never calls a paid model.
+
+## Manual setup for facilitators
 
 From the repository root, use separate terminals:
 
@@ -28,9 +63,9 @@ python3 evaluation/human/server.py serve --participants 4
 
 Open **http://127.0.0.1:8766** for the study. For a free rehearsal, use `./dev.sh --mock`, add `--mock` to the baseline command, and `--demo` to the study command. Mock content cannot be used as real evaluation data. The study questionnaire itself never calls a model. The baseline extracts uploaded PDFs without a paid call; sending a chat message uses the shared paid model transport.
 
-If the previous preview is still running on 8766, use `serve --port 8767` and open **http://127.0.0.1:8767**. Use the same port with the `resume` command. Changed instruments need a fresh data directory if the old one contains participants: `serve --demo --data-dir evaluation/human/demo-data/comparison-v5`. This preserves earlier rehearsal data instead of rewriting it. The v5 draft adds the background-fit rating and new tool choices, retaining the same quizzes. Start new collection in a fresh folder if v4 already has responses; keep earlier results labeled by their instrument version.
+If the previous preview is still running on 8766, use `serve --port 8767` and open **http://127.0.0.1:8767**. Use the same port with the `resume` command. Changed instruments need a fresh data directory if the old one contains participants: `serve --demo --data-dir evaluation/human/demo-data/comparison-v6`. This preserves earlier rehearsal data instead of rewriting it. The v6 draft requires all assessment answers, six software ratings, and final preference, and enforces the learning deadline in self-serve sessions. The question text and answer banks are unchanged. Start new collection in a fresh folder if v5 or an earlier instrument already has responses; keep earlier results labeled by their instrument version.
 
-All services are local. Run participants sequentially on the facilitator's computer, in person or through controlled screen sharing; this is not a hosted survey link. If the app ports change, update `conditions.*.base_url` in [study.json](study.json) before collection. The study checks the local origin to catch a link to the wrong condition.
+All services are local. The manual workflow can be used sequentially on the facilitator's computer, in person or through controlled screen sharing; self-serve participants use the launcher above on their own computers. Neither is a hosted survey link. For manual setup, if the app ports change, update `conditions.*.base_url` in [study.json](study.json) before collection. The study checks the local origin to catch a link to the wrong condition.
 
 ## Define the comparison
 
@@ -54,7 +89,7 @@ The revised default draft is **Attention + ResNet**, following the user's requir
 | Ten-minute scope | Motivation for changing the architecture, attention, position information, and translation evidence | Motivation for changing the architecture, residual blocks, shortcut compatibility, and classification evidence |
 | Assessment scope | Four repeated conceptual questions plus four new post-only applications | Four repeated conceptual questions plus four new post-only applications |
 
-The repeated assessments use the same blueprint: identify the **problem**, explain the **mechanism**, interpret **evidence**, and apply a concept to a **new case**. The previous Attention-only quadratic-complexity calculation has been replaced with a conceptual counterfactual. Four further application questions appear only after the repeated postquiz has been submitted, with matched objectives across papers: mechanism consequences, architecture constraints, interpreting a new result, and designing a comparison. They use new scenarios rather than simply repeating the core questions. All items have four options plus “I don't know” and skip. No benchmark-number recall or mathematical derivations are required. Equal structure and scoring do not guarantee equal item difficulty.
+The repeated assessments use the same blueprint: identify the **problem**, explain the **mechanism**, interpret **evidence**, and apply a concept to a **new case**. The previous Attention-only quadratic-complexity calculation has been replaced with a conceptual counterfactual. Four further application questions appear only after the repeated postquiz has been submitted, with matched objectives across papers: mechanism consequences, architecture constraints, interpreting a new result, and designing a comparison. They use new scenarios rather than simply repeating the core questions. All items have four options plus “I don't know.” Every item requires a response; uncertainty is a valid answer. No benchmark-number recall or mathematical derivations are required. Equal structure and scoring do not guarantee equal item difficulty.
 
 For preparation, the relevant source sections are Attention §§1, 3.1–3.2, 3.5, 4, and 6.1–6.2/Tables 1–3; ResNet §§1–2, 3.1–3.2, and 4.1–4.2/Figure 4/Table 2. Upload the full source PDFs to both systems and use the same broad learning instruction; these section pointers are for facilitator review, not extra teaching or assessment hints for one condition. Do not require learning the complete architecture, optimizer, or benchmark details in ten minutes.
 
@@ -87,6 +122,8 @@ Do not give everyone Attention/chatbot and ResNet/Paper2Learn: that would comple
 
 ## Prepare fresh learning sessions
 
+`./study.sh` handles this automatically after the prequiz. The following instructions apply only to the manual facilitator workflow.
+
 Prepare **one baseline session and one Paper2Learn session per participant**: eight total for four people, or twelve for six. Follow the allocation table. Upload the same source PDF for a given paper in either condition. Use fresh conversations with no prior participant answers. In Paper2Learn, wait for the initial guide; the baseline is ready after text extraction. Do not ask either chatbot any questions yet. Hide prepared tabs until the prequiz is complete.
 
 The study preparation page shows the assigned approach. Paste its fresh local `?session=...` URL. This links the study record to the appropriate app's export. The port check detects the wrong app, but the facilitator must check the paper, mock status, and readiness. A copied link is not a cloned session. Use the same participant-background description in both approaches.
@@ -95,7 +132,7 @@ The study preparation page shows the assigned approach. Paste its fresh local `?
 
 Allow **45–55 minutes per participant**: twenty minutes learning plus instructions, questions, and transitions. There are 24 quiz responses per participant: (4 pre + 4 repeated post + 4 new application) × 2 papers. Use the same facilitator and wording where possible.
 
-Keep the introduction friendly: “Thanks for helping us try this! You'll use two ways of learning from papers, then tell us how it went. No prep needed. ‘I don't know’ is fine, and you can skip a question or stop. Please tell us what was confusing or annoying too—that's useful feedback.” Use the same framing for everyone and avoid suggesting which approach should win.
+Keep the introduction friendly: “Thanks for helping us try this! You'll use two ways of learning from papers, then tell us how it went. No prep needed. ‘I don't know’ is fine; answer every quiz question, and you can stop anytime. Please tell us what was confusing or annoying too—that's useful feedback.” Use the same framing for everyone and avoid suggesting which approach should win.
 
 Let people read the short intro on screen: answers stay on the study computer, chatbot inputs go through OpenRouter to model providers, and the kit does not record audio/video. The optional quote checkbox is separate from taking part. Use participant codes in the export.
 
@@ -104,10 +141,10 @@ For each paper:
 1. **Familiarity and prequiz (~4 minutes).** Hide the paper, chats, notes, and other assistance. Record prior familiarity/confidence, then the four questions. Give no hints, scores, or answer feedback.
 2. **Preparation.** Confirm the assigned app and correct paper. Finish startup work before the learning timer begins.
 3. **Ten minutes learning.** Common goal: “Understand the paper's main idea, how it works or how it was tested, evidence, and a limitation.” For the baseline, use chat Q&A and the PDF. For Paper2Learn, use any available features. Explain controls but do not teach the content or require every feature. Do not copy assessment questions into either chatbot.
-4. **End learning.** At the cutoff, click **Finish learning** immediately and hide all learning aids. The timer does not close the other app. Record interruptions afterward; note-entry time is outside learning time.
+4. **End learning.** In self-serve mode the learning page locks at the deadline and returns to the study automatically. The saved learning duration is capped at the assigned window, including after browser sleep; reloads cannot restart it. Record interruptions afterward. The manual facilitator workflow still requires the facilitator to close or hide any separately prepared, unbound learning tabs.
 5. **Closed-tool postquiz (~3 minutes).** Repeat the same four questions. No feedback was provided between tests, but repetition still introduces a practice/testing effect.
 6. **New application questions (~3–4 minutes).** After submitting the repeated postquiz, answer four new scenarios with tools still closed. No answer feedback is shown. These are a separate post-only measure, not part of the pre/post gain.
-7. **Survey (~2 minutes).** Six shared ratings cover confidence, clarity, ease, enjoyment, reuse, and fit to the person's background, followed by feature use and comments. Feature choices reflect the software used. Let people answer in their own words.
+7. **Survey (~2 minutes).** Six required shared ratings cover confidence, clarity, ease, enjoyment, reuse, and fit to the person's background, followed by optional feature use and comments. Feature choices reflect the software used. Let people answer in their own words.
 
 Normal generation waits count toward learning. The timer persists across reloads and does not pause when switching tabs. Record failures, early endings, overruns, and assistance rather than dropping unsuccessful sessions. After both approaches, ask preference and why. This preference is also influenced by the different papers and order. Discuss answers only after all assessments.
 
@@ -118,9 +155,9 @@ Aim for **2½–3 minutes**, showing the sequence once. This is a quick orientat
 | Time | Show and explain |
 | --- | --- |
 | 0:00–0:25 | Welcome, participant code, and background. “Thanks for helping us try this—no prep needed.” |
-| 0:25–0:45 | Sample quiz controls. Four questions before each paper; “I don't know” and skip are fine. |
-| 0:45–1:25 | Assigned learning link and timer. One paper uses the chatbot, the other Paper2Learn; ten minutes each. Show chat and where to change tools, without teaching paper content. |
-| 1:25–2:10 | Return when time is up; close learning aids. Four repeated questions, then four new ones, then six ratings and comments. |
+| 0:25–0:45 | Sample quiz controls. Four questions before each paper; Every question needs an answer; “I don't know” is fine. |
+| 0:45–1:25 | One Start learning button and the countdown inside the learning app. One paper uses the chatbot, the other Paper2Learn; ten minutes each. Show chat and where to change tools, without teaching paper content. |
+| 1:25–2:10 | Automatic return when time is up; learning aids are locked. Four repeated questions, then four new ones, then six ratings and comments. |
 | 2:10–2:40 | Repeat for the second paper, choose a preferred approach, and finish. “Please tell us what didn't work, too.” |
 
 Suggested narration:
@@ -129,23 +166,23 @@ Suggested narration:
 >
 > Start with the code we give you, read the short intro, and tell us a little about your background. You don't need to prepare or study anything beforehand.
 >
-> Before each paper, there are a few familiarity questions and four multiple-choice questions. Answer what you can with the paper and learning tools closed. “I don't know” is a useful answer, and you can skip anything.
+> Before each paper, there are a few familiarity questions and four multiple-choice questions. Answer what you can with the paper and learning tools closed. Choose an answer for each question; “I don't know” is a useful answer.
 >
-> Next, open the learning-page link we give you. One paper uses a basic chatbot and PDF; the other uses Paper2Learn. Wait until the page is ready, then start the ten-minute timer.
+> Next, the study prepares your learning page. One paper uses a basic chatbot and PDF; the other uses Paper2Learn. Once it's ready, click Start learning. That opens the page and starts the ten-minute timer together.
 >
 > Ask questions and explore in whatever way works for you. In Paper2Learn, you can use the suggested tools or change them. You don't need to try everything. The timer keeps running while you switch tabs.
 >
-> When time is up, come back, finish the learning step, and close the learning page and notes. You'll answer the original four questions again, then four new questions applying what you learned.
+> When time is up, the learning page locks and returns you to the study. Put any notes away. You'll answer the original four questions again, then four new questions applying what you learned.
 >
 > After that, give six quick ratings, tick the features you used, and tell us what helped or got in the way. Be honest—confusing parts and things you disliked are especially useful.
 >
-> Then repeat with the other paper and approach. Finally, tell us which approach you'd choose again and why. You can skip a question or stop anytime; if something breaks, just tell us.
+> Then repeat with the other paper and approach. Finally, tell us which approach you'd choose again and why. Download your results ZIP and send it to the person who invited you. Written comments are optional and you can stop anytime; if something breaks, just tell us.
 
-For the recording, `--demo` separates rehearsal data but still uses the real quiz bank. Use placeholder questions in a temporary `--config` copy, or crop/blur quiz text. Keep the ten-minute timer visible and cut the waiting time out of the video. The video can be shared normally; the localhost study address only works on the study computer or through screen sharing.
+For a setup walkthrough, add about two minutes to show cloning, `./study.sh`, and the assigned code; cut dependency downloads and generation waits. Hide the API key. For the recording, `--demo` separates rehearsal data but still uses the real quiz bank. Use placeholder questions in a temporary `--config` copy, or crop/blur quiz text. Keep the ten-minute timer visible and cut the waiting time out of the video. The video can be shared normally; each participant's localhost address refers to their own computer.
 
 ## Data, recovery, export
 
-The study saves submitted steps in `evaluation/human/data/`; rehearsal data use `demo-data/`. Browser storage holds a resume token and unsaved drafts. The baseline has separate private data under the study data tree; its mock data are isolated. Default data/export directories are ignored by Git. Use the new-participant control between people; it clears browser resume state, not saved responses.
+The manual study saves submitted steps in `evaluation/human/data/`; rehearsal data use `demo-data/`. The self-serve launcher uses the `selfserve-v6/` subfolder of each. Browser storage holds a resume token and unsaved drafts. The baseline has separate private data under the study data tree; its mock data are isolated. Default data/export directories are ignored by Git. Use the new-participant control between people; it clears browser resume state, not saved responses. The browser ZIP is the simplest per-participant export. These CLI commands remain available for facilitators:
 
 ```sh
 python3 evaluation/human/server.py list
@@ -154,6 +191,8 @@ python3 evaluation/human/server.py export --output evaluation/human/exports
 ```
 
 Pass `--data-dir` to these commands if you selected a custom directory. Resume links grant access to a session; treat them as credentials. Stop retains partial responses. If a participant requests deletion, use `server.py delete P01 --confirm P01`, regenerate/remove prior exports, clear browser drafts, and separately handle linked baseline/Paper2Learn data. Never delete the shared budget ledger to clear study data.
+
+For self-serve recovery, use `python3 evaluation/human/server.py resume P01 --data-dir evaluation/human/data/selfserve-v6`; add the matching `--port` if changed. For demo recovery use the corresponding `demo-data/selfserve-v6` folder. When combining friends' ZIPs, match participant codes against the team's assignment list and check manifest run IDs, study versions, and demo labels; a repeated download of the same run is not an additional participant.
 
 Exports include:
 
@@ -194,8 +233,10 @@ Ratings are custom single items, not a validated composite or SUS score. Report 
 backend/.venv/bin/python -m unittest discover -s evaluation/human -p 'test_*.py'
 node evaluation/human/browser_check.mjs
 node evaluation/human/baseline_browser_check.mjs
+node evaluation/human/selfserve_browser_check.mjs
+node evaluation/human/resume_browser_check.mjs
 ```
 
-Tests use fake models and temporary data. Browser checks use the existing frontend Playwright dependency. No paid model calls are needed for automated development verification.
+Tests use fake models and temporary data. Browser checks use the existing frontend Playwright dependency. The self-serve browser check simulates preparation and downloads to exercise retries and UI states; rehearse with `./study.sh --demo` to exercise actual local learning services and result bundles. No paid model calls are needed for automated development verification.
 
 For an integration rehearsal with running mock learning apps, set `STUDY_PAPER2LEARN_SESSION_URL` and `STUDY_BASELINE_SESSION_URL` to fresh mock session URLs when running `browser_check.mjs`. It will open those sessions during the temporary study and confirm both are available; it still uses synthetic quiz responses and a shortened timer. The URLs must match the configured app ports. Omit these variables for the isolated study-runner check.

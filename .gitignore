@@ -13,6 +13,7 @@ evals/datasets/local/
 evaluation/human/data/
 evaluation/human/demo-data/
 evaluation/human/exports/
+evaluation/human/paper-cache/
 
 # Python
 __pycache__/

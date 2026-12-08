@@ -64,6 +64,7 @@ try {
   const pdf = await page.request.get(base + session.pdf_url);
   assert.equal(pdf.status(), 200);
   assert((await pdf.body()).subarray(0, 5).equals(Buffer.from('%PDF-')));
+  assert.match(pdf.headers()['content-security-policy'] || '', /frame-ancestors 'self'/, 'PDF must permit embedding inside the controlled learning page');
   assert.equal((await (await page.request.get(`${base}/api/budget?session_id=${id}`)).json()).mock, true);
   assert.equal(await page.getByRole('button', { name: /quiz|visual|guide/i }).count(), 0);
   if (process.env.STUDY_SCREENSHOTS) {
@@ -78,8 +79,36 @@ try {
   assert.equal(data.sessions[0].completed_replies, 1);
   assert.equal(data.sessions[0].mock, true);
   assert(!JSON.stringify(data).includes('What is the main idea?'), 'Private chat must not enter metrics export');
+
+  // The same baseline UI closes its existing DOM and PDF frame at the deadline.
+  let active = false;
+  let offline = false;
+  let end = Date.now() + 60_000;
+  await page.route(`**/api/sessions/${id}/study-status`, route => offline ? route.abort() : route.fulfill({ json: {
+    bound: true, active, reason: active ? 'learning' : 'not_started',
+    remaining_seconds: Math.max(0, (end - Date.now()) / 1000),
+    deadline: new Date(end).toISOString(), server_now: new Date().toISOString(), return_url: base + '/',
+  } }));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Start this session from the study.' })).toBeVisible();
+  await expect(page.locator('#question')).toHaveCount(0);
+  active = true;
+  end = Date.now() + 4000;
+  await page.reload();
+  await expect(page.locator('#learning-countdown')).toBeVisible();
+  await page.getByRole('button', { name: 'Read PDF', exact: true }).click();
+  await expect(page.locator('#study-paper-frame iframe')).toBeVisible();
+  await expect(page.locator('#study-paper-frame iframe')).toHaveAttribute('src', /#toolbar=0$/);
+  await expect(page.locator('a[target="_blank"]')).toHaveCount(0);
+  await page.route(base + '/', route => route.fulfill({ contentType: 'text/html', body: '<h1>Returned to study questions</h1>' }));
+  await page.evaluate(() => { Date.now = () => 0; });
+  offline = true;
+  await expect(page.locator('#question')).toHaveCount(0, { timeout: 2500 });
+  await expect(page.locator('#study-paper-frame iframe')).toHaveCount(0);
+  await expect(page).toHaveURL(base + '/', { timeout: 6000 });
+  await expect(page.getByRole('heading', { name: 'Returned to study questions' })).toBeVisible();
   assert.deepEqual(errors, []);
-  console.log('Baseline browser checks passed: upload without generation, chat, lost delivery/idempotency, drafts/reload, PDF, mock budget, responsive layout, and private metrics export.');
+  console.log('Baseline browser checks passed: ordinary upload/chat/reload/export, timed-session gating, inline PDF, deadline after network loss/clock change, and automatic return to study.');
 } finally {
   if (browser) await browser.close();
   child.kill('SIGTERM');

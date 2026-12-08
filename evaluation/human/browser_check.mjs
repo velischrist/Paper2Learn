@@ -14,6 +14,9 @@ const { chromium, expect } = require('@playwright/test');
 const temporary = mkdtempSync(join(tmpdir(), 'paper2learn-human-browser-'));
 const config = JSON.parse(readFileSync(join(here, 'study.json')));
 config.learning_seconds = 2;
+// Preserve coverage of the optional manual facilitator workflow. The self-serve
+// check and backend deadline tests cover enforced automatic expiry separately.
+config.enforce_learning_deadline = false;
 writeFileSync(join(temporary, 'study.json'), JSON.stringify(config));
 const dataDir = join(temporary, 'data');
 const server = spawn(process.env.PYTHON || 'python3', [join(here, 'server.py'), 'serve', '--demo', '--port', '0', '--config', join(temporary, 'study.json'), '--data-dir', dataDir]);
@@ -64,6 +67,7 @@ try {
     const first = paper.questions[0];
     await expect(page.locator(`input[name="answer_${first.id}"][value="dont_know"]`)).toBeVisible();
     await expect(page.locator('.quiz-question')).toHaveCount(4);
+    await expect(page.locator('.quiz-question .skip')).toHaveCount(0);
     for (const q of paper.application_questions || []) await expect(page.getByText(q.prompt, { exact: true })).toHaveCount(0);
     await page.locator(`input[name="answer_${first.id}"][value="dont_know"]`).check();
     await page.reload();
@@ -176,7 +180,7 @@ try {
   await page.locator('button[type=submit]').click();
   await expect(page.locator('.paper-title')).toContainText(config.papers.find(p => p.id === config.assignments.P02[0].paper_id).title);
   await expect(page.locator('.paper-title')).toContainText(config.conditions[config.assignments.P02[0].condition].label);
-  const token = await page.evaluate(() => JSON.parse(localStorage.getItem('paper2learn-human-study-token-v1')));
+  const token = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), `paper2learn-human-study-token-v2:${publicConfig.storage_id}`);
   await page.evaluate(() => localStorage.clear());
   await page.goto(`${base}/#resume=${token}`);
   await expect(page.locator('#prior_familiarity')).toBeVisible();
@@ -225,9 +229,13 @@ try {
   assert.equal(complete.final.response.preferred_approach, 'paper2learn');
   assert(!readFileSync(join(temporary, 'export/raw.json'), 'utf8').includes(token), 'Resume token leaked in export');
   assert.deepEqual(errors, []);
-  console.log('Browser checks passed: both conditions/papers, fresh application items withheld until core post submission, independent scores, reload/drafts/timer, failed-save retry, order, preference, resume, stopping, condition contrasts, and hidden keys. All data were synthetic.');
+  console.log('Browser checks passed: manual learning workflow, both conditions/papers, required complete quiz answers and six ratings, fresh application items withheld until core post submission, independent scores, reload/drafts/timer, failed-save retry, order, preference, resume, stopping, condition contrasts, and hidden keys. All data were synthetic.');
 } finally {
   if (browser) await browser.close();
-  server.kill('SIGTERM');
+  if (server.exitCode === null && server.signalCode === null) {
+    const exited = new Promise(resolveExit => server.once('exit', resolveExit));
+    server.kill('SIGTERM');
+    await exited;
+  }
   rmSync(temporary, { recursive: true, force: true });
 }

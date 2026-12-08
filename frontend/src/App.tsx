@@ -3,6 +3,8 @@ import { getSession, NotFoundError, Quiz, retrySession, Session } from "./api";
 import AppHeader from "./components/AppHeader";
 import UploadForm from "./components/UploadForm";
 import Workspace from "./components/Workspace";
+import StudyTimer from "./components/StudyTimer";
+import useStudyAccess from "./useStudyAccess";
 
 const POLL_MS = 1000;
 
@@ -14,6 +16,13 @@ export default function App() {
   const [sessionId, setSessionId] = useState(sessionIdFromUrl);
   const [session, setSession] = useState<Session | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const access = useStudyAccess(sessionId);
+
+  useEffect(() => {
+    if (!access.status?.bound || !["expired", "finished"].includes(access.status.reason) || !access.returnUrl) return;
+    // The workspace is already unmounted before returning to the postquiz.
+    window.location.replace(access.returnUrl);
+  }, [access.status?.reason, access.status?.bound, access.returnUrl]);
 
   const showSession = useCallback((next: Session) => {
     window.history.pushState(null, "", `?session=${next.id}`);
@@ -40,7 +49,7 @@ export default function App() {
 
   // Load the session, and keep polling while the guide or a reply is being prepared.
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !access.allowed) return;
     let cancelled = false;
     let timer: number | undefined;
 
@@ -69,7 +78,7 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [sessionId, session?.status, session?.chat_status]);
+  }, [sessionId, session?.status, session?.chat_status, access.allowed]);
 
   const retry = async () => {
     if (!session) return;
@@ -91,22 +100,31 @@ export default function App() {
     );
   }, []);
 
-  if (session?.status === "ready" && session.guide) {
-    return (
+  if (sessionId && !access.allowed) {
+    const reason = access.status?.reason;
+    const ended = reason === "expired" || reason === "finished";
+    return <main className="notice study-locked" role="status">
+      <h1>{ended ? "Your learning time has ended." : reason === "not_started" ? "Start this session from the study." : "Checking your learning session…"}</h1>
+      <p>{ended ? "The paper and learning tools are now closed. Returning to your questions…" : access.unavailable || reason === "unavailable" ? "We can’t confirm your learning time right now. Keep the launcher running; this page will check again automatically." : "Your paper will appear when the study confirms that learning has started."}</p>
+      {access.returnUrl && <a href={access.returnUrl}>Return to study</a>}
+    </main>;
+  }
+
+  const studyMode = Boolean(access.status?.bound);
+  const onHome = studyMode && access.returnUrl ? () => window.location.assign(access.returnUrl!) : startOver;
+  const content = session?.status === "ready" && session.guide ? (
       <Workspace
         key={session.id}
         guide={session.guide}
         session={session}
         onSessionChange={setSession}
         onQuizChange={updateQuiz}
-        onHome={startOver}
+        onHome={onHome}
+        studyMode={studyMode}
       />
-    );
-  }
-
-  return (
+    ) : (
     <div className="app">
-      <AppHeader mock={session?.mock} sessionId={session?.id} onHome={startOver} />
+      <AppHeader mock={session?.mock} sessionId={session?.id} onHome={onHome} />
 
       {!sessionId && <UploadForm onCreated={showSession} />}
 
@@ -140,4 +158,5 @@ export default function App() {
       )}
     </div>
   );
+  return studyMode ? <div className="study-shell"><StudyTimer remaining={access.remaining} returnUrl={access.returnUrl} />{content}</div> : content;
 }

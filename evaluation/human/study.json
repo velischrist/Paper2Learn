@@ -1,7 +1,11 @@
 {
   "title": "Paper2Learn learning study",
-  "version": "pilot-2026-12-08-cs-chat-baseline-v5-draft",
+  "version": "pilot-2026-12-08-cs-chat-baseline-v6-draft",
   "learning_seconds": 600,
+  "require_complete_quizzes": true,
+  "require_ratings": true,
+  "require_final_preference": true,
+  "enforce_learning_deadline": true,
   "assignments": {
     "P01": [
       {

@@ -31,6 +31,12 @@ Wait for **Paper2Learn is ready**, then open **http://localhost:5173**. The laun
 
 **No API key?** Run `./dev.sh --mock` to try the interface with fake content. A banner marks everything as fake, and no model is called. In mock mode, chat messages containing "quiz", "visual", "equation", "picture", "assumes" or "linkup" create fake examples, for tools that are turned on.
 
+### Taking part in the human study
+
+After cloning, run **`./study.sh`** from the repository root. It asks for your OpenRouter key once if needed, downloads the two fixed study PDFs, starts all three local services, and opens the study in your browser. Use the participant code given to you by the person who invited you; the study prepares your assigned learning pages automatically after each prequiz. Click **Start learning** to open the page and start its countdown together; at ten minutes it locks and returns you to the questionnaire. Quiz answers, six software ratings, and the final preference are required; “I don’t know” and “No preference / Not sure” remain available, and written comments stay optional. At the end, click **Download results ZIP** and send that file to the person who invited you. Results are saved locally; they are not submitted automatically.
+
+For a free rehearsal, run **`./study.sh --demo`**. This uses fake model responses and separate study/app data. The launcher offers six assigned codes by default; the team can set `--participants 4` or another count, using the same count on everyone's installation. Keep the terminal open during the study, then press `Ctrl+C` to stop all services. Restart the same command to resume. Node 20+, npm, uv and curl are needed; project dependencies install automatically on the first run. See the [human study runbook](evaluation/human/README.md) for setup, assignments and exports. Ordinary **`./dev.sh`** use remains independent of the study.
+
 ## What to try
 
 1. Upload a paper. It must be a PDF with selectable text, at most 30 pages and 20 MB. Optionally describe your background; it picks your starting tools and color. For a quick test, use [Attention Is All You Need](https://arxiv.org/pdf/1706.03762). The guide takes about 30 seconds and opens in the panel on the right.

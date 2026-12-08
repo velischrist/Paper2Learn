@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Local human-pilot runner. Standard library only; never calls a model.
+"""Local human-pilot runner. Assessment responses are never sent to a model.
 
 Run ``python3 evaluation/human/server.py --help`` for the facilitator commands.
-The web API never exposes answer keys or scores. Export is a local CLI action.
+The participant flow hides answer keys and scores. Self-serve preparation is optional.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import statistics
 import subprocess
 import sys
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -115,6 +115,9 @@ def validate_config(config):
     seconds = config.get("learning_seconds")
     if type(seconds) is not int or not 1 <= seconds <= 3600:
         raise StudyError("learning_seconds must be an integer from 1 to 3600.")
+    for field in ("require_complete_quizzes", "require_ratings", "require_final_preference", "enforce_learning_deadline"):
+        if field in config and type(config[field]) is not bool:
+            raise StudyError(f"{field} must be true or false.")
     papers = config.get("papers")
     if not isinstance(papers, list) or len(papers) != 2:
         raise StudyError("This pilot requires exactly two papers.")
@@ -265,9 +268,15 @@ def public_paper(paper, stage=None):
 
 
 class Study:
-    def __init__(self, config, data_dir, demo=False, clock=now):
+    def __init__(self, config, data_dir, demo=False, clock=now, *, self_serve=False,
+                 backend_url="http://127.0.0.1:8000", paper_cache=None,
+                 baseline_data_dir=None, backend_data_dir=None):
         self.config = validate_config(config)
         self.demo = demo
+        self.self_serve = self_serve
+        self.base_url = "http://127.0.0.1:8766"
+        self.baseline_data_dir = Path(baseline_data_dir) if baseline_data_dir else None
+        self.backend_data_dir = Path(backend_data_dir) if backend_data_dir else None
         self.clock = clock
         self.runtime = runtime_metadata()
         self.data_dir = Path(data_dir)
@@ -286,8 +295,20 @@ class Study:
                     previous_config = json.loads(metadata.get("planned_config", previous_session[0]))
                     if not assignment_extension(previous_config, config):
                         raise StudyError("This data folder already contains responses. Only an assignment-only extension retaining every planned participant is allowed. Use a new folder for shrinking, reassignment, question, version, or other configuration changes.")
+            # This public identifier scopes browser resume state to this database.
+            # It is unrelated to credentials and survives restarts/plan expansion.
+            conn.execute("INSERT OR IGNORE INTO metadata VALUES ('storage_id', ?)", (secrets.token_hex(16),))
+            self.storage_id = conn.execute("SELECT value FROM metadata WHERE key='storage_id'").fetchone()[0]
             for key, value in (("config_hash", self.config_hash), ("demo", str(demo)), ("planned_config", canonical(config))):
                 conn.execute("INSERT INTO metadata VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+        self.preparation = None
+        if self_serve:
+            from learning import Preparation, PreparationError, DEFAULT_CACHE
+            try:
+                self.preparation = Preparation(self, backend_url, paper_cache or DEFAULT_CACHE)
+            except (PreparationError, KeyError, ValueError) as exc:
+                raise StudyError(str(exc)) from None
 
     def connect(self):
         return database(self.db)
@@ -299,13 +320,16 @@ class Study:
     def public_config(self):
         return {
             "title": self.config["title"], "version": self.config["version"],
-            "demo": self.demo, "ready": self.ready,
+            "demo": self.demo, "ready": self.ready, "self_serve": self.self_serve,
+            "storage_id": self.storage_id,
             "participants": list(self.config["assignments"]),
             "assignments": self.config["assignments"],
             "conditions": {key: {field: value[field] for field in ("label", "description", "base_url") if field in value}
                            for key, value in self.config["conditions"].items()},
             "papers": [public_paper(p) for p in self.config["papers"]],
             "learning_seconds": self.config["learning_seconds"],
+            **{field: self.config.get(field, False) for field in
+               ("require_complete_quizzes", "require_ratings", "require_final_preference", "enforce_learning_deadline")},
             "allocation_balance": allocation_balance(self.config),
         }
 
@@ -325,6 +349,8 @@ class Study:
             "condition": current["condition"],
             "condition_label": self.config["conditions"][current["condition"]]["label"],
             "learning_started_at": learning.get("started_at"),
+            "learning_deadline": (datetime.fromisoformat(learning["started_at"]) + timedelta(seconds=self.config["learning_seconds"])).isoformat() if learning.get("started_at") else None,
+            "server_now": self.clock(),
             "learning_seconds": self.config["learning_seconds"],
             "app_url": current.get("ready", {}).get("response", {}).get("app_url", ""),
             "demo": self.demo,
@@ -341,7 +367,40 @@ class Study:
 
     def get(self, token):
         with self.connect() as conn:
-            return self.public_state(self.load(conn, token))
+            conn.execute("BEGIN IMMEDIATE")
+            state = self.load(conn, token)
+            self.expire_learning(conn, state)
+            return self.public_state(state)
+
+    def expire_learning(self, conn, state):
+        """Finalize the fixed learning window even if the browser slept or closed."""
+        if not self.config.get("enforce_learning_deadline") or state["stage"] != "learning":
+            return False
+        stamp = self.clock()
+        current = state["papers"][state["paper_index"]]
+        started = current["learning"]["started_at"]
+        deadline = datetime.fromisoformat(started) + timedelta(seconds=self.config["learning_seconds"])
+        if datetime.fromisoformat(stamp) < deadline:
+            return False
+        current["learning"] = {"started_at": started, "ended_at": deadline.isoformat(),
+                               "submitted_at": stamp, "elapsed_seconds": self.config["learning_seconds"],
+                               "ended_early": False, "timed_out": True,
+                               "response": {"early_reason": "", "interruptions": ""}}
+        state["stage"] = "learning_notes"
+        state["revision"] += 1
+        state["updated_at"] = stamp
+        conn.execute("UPDATE sessions SET state=? WHERE token=?", (canonical(state), state["token"]))
+        return True
+
+    def prepare(self, payload):
+        if not self.preparation:
+            raise StudyError("Automatic learning preparation is not enabled.", 404)
+        return self.preparation.start(payload)
+
+    def preparation_status(self, token):
+        if not self.preparation:
+            raise StudyError("Automatic learning preparation is not enabled.", 404)
+        return self.preparation.get(token)
 
     def start(self, payload):
         object_value(payload, "Request")
@@ -393,6 +452,8 @@ class Study:
             for q in questions:
                 valid = [o["id"] for o in q["options"]] + ["dont_know"]
                 clean[q["id"]] = choice(answers.get(q["id"]), "quiz answer", valid)
+            if self.config.get("require_complete_quizzes") and any(answer is None for answer in clean.values()):
+                raise StudyError("Answer every quiz question before continuing. Choose ‘I don’t know’ when you are unsure.")
             return {"answers": clean}
         if stage == "ready":
             app_url = text_value(response.get("app_url"), "Paper2Learn session URL")
@@ -408,6 +469,8 @@ class Study:
             condition = self.config["conditions"][state["order"][state["paper_index"]]["condition"]]
             if condition.get("base_url") and origin != local_origin(condition["base_url"]):
                 raise StudyError(f"This block uses {condition['label']}. Use a session URL from {condition['base_url']}.")
+            if self.preparation:
+                self.preparation.require_ready(state, app_url)
             return {"app_url": app_url, "app_session_id": session, "app_origin": origin}
         if stage == "learning":
             return {key: text_value(response.get(key), key) for key in ("early_reason", "interruptions")}
@@ -420,6 +483,8 @@ class Study:
                     or len(features) != len(set(features))):
                 raise StudyError("Choose only the listed features, once each.")
             result = {key: rating(response.get(key), key) for key in RATINGS}
+            if self.config.get("require_ratings") and any(result[key] is None for key in RATINGS):
+                raise StudyError("Choose a response for each of the six ratings before continuing. Written comments are optional.")
             result.update({
                 "features": features,
                 "most_helpful": choice(response.get("most_helpful"), "most helpful feature", allowed_features + ("none",)),
@@ -430,8 +495,11 @@ class Study:
                 raise StudyError("The most helpful feature must also be marked as used.")
             return result
         if stage == "final":
+            preferred = choice(response.get("preferred_approach"), "preferred approach", CONDITIONS + ("same", "unsure"))
+            if self.config.get("require_final_preference") and preferred is None:
+                raise StudyError("Choose a preferred approach, ‘No preference’, or ‘Not sure’ before finishing. Written comments are optional.")
             return {**{key: text_value(response.get(key), key) for key in ("comparison", "improvement")},
-                    "preferred_approach": choice(response.get("preferred_approach"), "preferred approach", CONDITIONS + ("same", "unsure"))}
+                    "preferred_approach": preferred}
         raise StudyError("This session has already ended.", 409)
 
     def advance(self, payload, stop=False):
@@ -443,6 +511,8 @@ class Study:
                 raise StudyError("This step was already saved or changed in another tab. The latest step has been restored.", 409, self.public_state(state))
             if state["stage"] in ("complete", "stopped"):
                 raise StudyError("This session has already ended.", 409, self.public_state(state))
+            if self.expire_learning(conn, state) and not stop:
+                return self.public_state(state)
             stamp = self.clock()
             if stop:
                 if state["stage"] == "learning":
@@ -478,7 +548,7 @@ class Study:
                     early = elapsed < self.config["learning_seconds"]
                     if early and not response["early_reason"]:
                         raise StudyError("The learning period is not finished. To stop early, record a reason.")
-                    record.update({"started_at": started, "elapsed_seconds": round(elapsed, 3), "ended_early": early})
+                    record.update({"started_at": started, "ended_at": stamp, "elapsed_seconds": round(elapsed, 3), "ended_early": early})
                 if stage == "final":
                     state["final"] = record
                     state["stage"] = "complete"
@@ -764,6 +834,8 @@ def delete_participant(data_dir, participant_id, confirmation):
         raise StudyError(f"No study database at {db}.")
     with database(db) as conn:
         conn.execute("PRAGMA secure_delete=ON")
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='preparations'").fetchone():
+            conn.execute("DELETE FROM preparations WHERE token IN (SELECT token FROM sessions WHERE participant_id=?)", (participant_id,))
         deleted = conn.execute("DELETE FROM sessions WHERE participant_id=?", (participant_id,))
         if deleted.rowcount != 1:
             raise StudyError("Participant code not found; nothing was deleted.")
@@ -776,13 +848,15 @@ class Handler(BaseHTTPRequestHandler):
         # Session tokens can appear in request URLs; never put them in logs.
         sys.stderr.write(f"{self.command} {urlsplit(self.path).path}\n")
 
-    def send_bytes(self, body, content_type="application/json; charset=utf-8", status=200):
+    def send_bytes(self, body, content_type="application/json; charset=utf-8", status=200, headers=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         self.wfile.write(body)
@@ -817,6 +891,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(self.server.study.public_config())
             elif route.path == "/api/session":
                 self.send_json(self.server.study.get(parse_qs(route.query).get("token", [None])[0]))
+            elif route.path == "/api/preparation":
+                self.send_json(self.server.study.preparation_status(parse_qs(route.query).get("token", [None])[0]))
             elif route.path in ("/", "/index.html", "/style.css", "/app.js"):
                 filename = "index.html" if route.path == "/" else route.path[1:]
                 types = {"index.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
@@ -847,6 +923,17 @@ class Handler(BaseHTTPRequestHandler):
             route = urlsplit(self.path).path
             if route == "/api/start":
                 result = self.server.study.start(payload)
+            elif route == "/api/prepare":
+                result = self.server.study.prepare(payload)
+            elif route == "/api/results":
+                from results import build_results_zip
+                object_value(payload, "Request")
+                try:
+                    filename, contents = build_results_zip(self.server.study, payload.get("token"))
+                except (OSError, sqlite3.Error, ValueError):
+                    raise StudyError("Your results could not be packaged. Your saved responses are kept; try downloading again.", 503) from None
+                self.send_bytes(contents, "application/zip", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+                return
             elif route in ("/api/advance", "/api/stop"):
                 result = self.server.study.advance(payload, stop=route == "/api/stop")
             else:
@@ -859,6 +946,7 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(study, port=8766):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.study = study
+    study.base_url = f"http://127.0.0.1:{server.server_port}"
     server.daemon_threads = True
     return server
 
@@ -872,6 +960,11 @@ def main(argv=None):
     serve.add_argument("--port", type=int, default=8766)
     serve.add_argument("--demo", action="store_true", help="Rehearse with clearly labeled data in a separate directory")
     serve.add_argument("--participants", type=int, help="Generate a stable four-sequence schedule for 1–100 participants")
+    serve.add_argument("--self-serve", action="store_true", help="Prepare assigned learning sessions automatically after the prequiz")
+    serve.add_argument("--backend-url", default="http://127.0.0.1:8000")
+    serve.add_argument("--paper-cache", type=Path)
+    serve.add_argument("--baseline-data-dir", type=Path)
+    serve.add_argument("--backend-data-dir", type=Path)
     validate = commands.add_parser("validate", help="Check the question bank and assignments")
     validate.add_argument("--config", type=Path, default=HERE / "study.json")
     validate.add_argument("--participants", type=int, help="Preview the generated schedule for 1–100 participants")
@@ -927,10 +1020,12 @@ def main(argv=None):
             print("Both question sets are marked reviewed." if not unreviewed else "Draft questions: facilitator should review against the source before the study: " + "; ".join(unreviewed))
             return
         data_dir = args.data_dir or HERE / ("demo-data" if args.demo else "data")
-        study = Study(config, data_dir, args.demo)
+        study = Study(config, data_dir, args.demo, self_serve=args.self_serve,
+                      backend_url=args.backend_url, paper_cache=args.paper_cache,
+                      baseline_data_dir=args.baseline_data_dir, backend_data_dir=args.backend_data_dir)
         server = make_server(study, args.port)
         print(f"{'DEMO' if args.demo else 'REAL'} study: http://127.0.0.1:{server.server_port}", flush=True)
-        print(f"Data: {data_dir}; Ctrl+C to stop. No model calls are made by this runner.", flush=True)
+        print(f"Data: {data_dir}; Ctrl+C to stop. " + ("Learning preparation uses the app backend and its configured model/budget." if args.self_serve else "The questionnaire does not call a model."), flush=True)
         print_allocation(config)
         if not study.ready and not args.demo:
             print("Draft questions: facilitator should review both question sets against the source before the study.", flush=True)

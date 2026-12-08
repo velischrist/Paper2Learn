@@ -3,8 +3,13 @@
 const app = document.querySelector("#app");
 const environment = document.querySelector("#environment");
 const saveStatus = document.querySelector("#save-status");
-const TOKEN_KEY = "paper2learn-human-study-token-v1";
-const ENROLL_KEY = "paper2learn-human-study-enrollment-v1";
+const LEGACY_TOKEN_KEY = "paper2learn-human-study-token-v1";
+let TOKEN_KEY;
+let ENROLL_KEY;
+let legacyCheckedKey;
+let compatibilityTokenKey;
+let initializationEpoch = 0;
+let startupNotice = "";
 const FEATURES = {
   guide: "Paper guide", chat: "Conversation with the chatbot", glossary: "Glossary",
   visuals: "Visualizations", practice_quiz: "Practice quizzes", equation: "Equations",
@@ -30,6 +35,12 @@ let busy = false;
 let timerInterval;
 let localStorageAvailable = true;
 let lastTimerExpired = false;
+let preparationEpoch = 0;
+let preparationTimer;
+let preparationReady = false;
+let downloading = false;
+let deadlineRefresh = false;
+let serverClockOffset = 0;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
@@ -79,7 +90,9 @@ async function request(path, body) {
       render();
       throw new Error("This step was already saved in another request or tab. The latest saved step is now shown.");
     }
-    throw new Error(data.error || "This step could not be saved. Please try again.");
+    const error = new Error(data.error || "This step could not be saved. Please try again.");
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -92,6 +105,10 @@ function showError(message) {
 function setBusy(value) {
   busy = value;
   document.querySelectorAll("button[type=submit], #confirm-stop").forEach((button) => { button.disabled = value; });
+  if (config?.self_serve && state?.stage === "ready" && !preparationReady) {
+    const submit = document.querySelector("button[type=submit]");
+    if (submit) submit.disabled = true;
+  }
   app.setAttribute("aria-busy", String(value));
   if (!value && state?.stage === "learning") tick();
 }
@@ -100,20 +117,21 @@ function button(label) { return `<div class="actions"><button class="primary" ty
 function errorSlot() { return '<p id="form-error" class="error" role="alert" hidden></p>'; }
 function optional() { return '<span class="optional">Optional</span>'; }
 
-function selectField(name, label, values, current, hint = "") {
-  return `<div class="field"><label for="${name}">${escapeHtml(label)} ${optional()}</label><select id="${name}" name="${name}"><option value="">Prefer not to answer</option>${values.map(([value, text]) => `<option value="${escapeHtml(value)}"${selected(String(current ?? ""), String(value))}>${escapeHtml(text)}</option>`).join("")}</select>${hint ? `<p class="hint">${escapeHtml(hint)}</p>` : ""}</div>`;
+function selectField(name, label, values, current, hint = "", required = false) {
+  return `<div class="field"><label for="${name}">${escapeHtml(label)} ${required ? '<span class="optional">Required</span>' : optional()}</label><select id="${name}" name="${name}"${required ? " required" : ""}><option value="">${required ? "Choose an answer" : "Prefer not to answer"}</option>${values.map(([value, text]) => `<option value="${escapeHtml(value)}"${selected(String(current ?? ""), String(value))}>${escapeHtml(text)}</option>`).join("")}</select>${hint ? `<p class="hint">${escapeHtml(hint)}</p>` : ""}</div>`;
 }
 
 function textArea(name, label, current, hint = "") {
   return `<div class="field"><label for="${name}">${escapeHtml(label)} ${optional()}</label><textarea id="${name}" name="${name}" rows="3" maxlength="2000">${escapeHtml(current)}</textarea>${hint ? `<p class="hint">${escapeHtml(hint)}</p>` : ""}</div>`;
 }
 
-function rating(name, question, current) {
-  return `<fieldset class="rating"><legend>${escapeHtml(question)} ${optional()}</legend><div class="scale-row">${RATING_LABELS[name].map((label, index) => `<label class="scale-option"><span>${index + 1}</span><input type="radio" name="${name}" value="${index + 1}"${checked(Number(current || 0), index + 1)} aria-label="${index + 1} — ${escapeHtml(label)}" /><span class="scale-label">${escapeHtml(label)}</span></label>`).join("")}</div><button class="clear-rating" type="button" data-clear="${name}">Clear / skip this question</button></fieldset>`;
+function rating(name, question, current, required = false) {
+  return `<fieldset class="rating"><legend>${escapeHtml(question)} ${required ? '<span class="optional">Required</span>' : optional()}</legend><div class="scale-row">${RATING_LABELS[name].map((label, index) => `<label class="scale-option"><span>${index + 1}</span><input type="radio" name="${name}" value="${index + 1}"${required ? " required" : ""}${checked(Number(current || 0), index + 1)} aria-label="${index + 1} — ${escapeHtml(label)}" /><span class="scale-label">${escapeHtml(label)}</span></label>`).join("")}</div>${required ? "" : `<button class="clear-rating" type="button" data-clear="${name}">Clear / skip this question</button>`}</fieldset>`;
 }
 
 function renderEnvironment() {
   const notices = [];
+  if (startupNotice) notices.push(`<div class="environment" role="status">${escapeHtml(startupNotice)}</div>`);
   if (config?.demo || state?.demo) notices.push('<div class="environment"><strong>Practice run.</strong> Answers here won’t count toward the study.</div>');
   if (config && !config.ready) notices.push('<div class="environment"><strong>For the team:</strong> review the draft paper questions and answer keys before sessions.</div>');
   if (!localStorageAvailable) notices.push('<div class="environment">This browser cannot save a resume link. Keep this tab open; submitted answers are still saved by the study server.</div>');
@@ -131,9 +149,9 @@ function enrollMarkup(values) {
   const experience = [[0, "None"], [1, "Introductory exposure"], [2, "Coursework or regular use"], [3, "Advanced study or work"]];
   return `<p class="eyebrow">Welcome · About 45–55 minutes</p><h1 tabindex="-1">Thanks for trying this with us.</h1><p class="intro">You’ll try a paper chatbot for one paper and Paper2Learn for another, then tell us how it went. Honest feedback—including what was confusing or didn’t work—will help us improve the project.</p>
     <ol class="steps"><li><span class="step-no">01</span><strong>Before</strong> A few short questions</li><li><span class="step-no">02</span><strong>Explore</strong> 10 minutes per paper</li><li><span class="step-no">03</span><strong>Reflect</strong> Questions and feedback</li></ol>
-    <div class="notice"><p><strong>Join in if you’d like.</strong> You can skip questions or stop whenever you want. “I don’t know” is completely fine.</p><p>We’ll save your answers, timing, and feedback on this computer under a code, and may share results without names in our class report or presentation. No name or email is needed, and we don’t record audio or video. Both chatbots send the paper, your messages, and any background you give them to OpenRouter and its model providers. This questionnaire doesn’t use a model. Just ask us if you’d like your study responses deleted.</p></div>
+    <div class="notice"><p><strong>Join in if you’d like.</strong> ${config.require_complete_quizzes ? "Choose an answer for each quiz question; you can stop whenever you want." : "You can skip questions or stop whenever you want."} “I don’t know” is completely fine.</p><p>We’ll save your answers, timing, and feedback on this computer under a code, and may share results without names in our class report or presentation. No name or email is needed, and we don’t record audio or video. Both chatbots send the paper, your messages, and any background you give them to OpenRouter and its model providers. This questionnaire doesn’t use a model. Just ask us if you’d like your study responses deleted.</p></div>
     <form id="study-form">
-    <div class="field"><label for="participant_id">Your code</label><select id="participant_id" name="participant_id" required><option value="">Choose the code we gave you</option>${(config.participants || []).map((id) => `<option value="${escapeHtml(id)}"${selected(values.participant_id, id)}>${escapeHtml(id)}</option>`).join("")}</select></div>
+    <div class="field"><label for="participant_id">Your code</label><select id="participant_id" name="participant_id" required><option value="">Choose the code we gave you</option>${(config.participants || []).map((id) => `<option value="${escapeHtml(id)}"${selected(values.participant_id, id)}>${escapeHtml(id)}</option>`).join("")}</select><p class="hint">Use the number assigned by the person who invited you. At the end, download your results and send the ZIP back to them.</p></div>
     <label class="checkline"><input name="consent" type="checkbox" required${values.consent ? " checked" : ""} /><span>I’ve read the above and I’m happy to take part.</span></label>
     <label class="checkline"><input name="quote_permission" type="checkbox"${values.quote_permission ? " checked" : ""} /><span>You may quote my feedback without my name in the course report or presentation. ${optional()}</span></label>
     <hr class="divider" /><h2>A little about your background</h2><p class="small">All background questions are optional.</p>
@@ -160,9 +178,9 @@ function quizMarkup(values) {
   const instructions = application ? "These questions describe new situations. Use what you learned about the paper to choose the best answer."
     : after ? "You’ll see the same questions as before; no answers were shown in between." : "You are not expected to know every answer.";
   const next = application ? "Save answers and give feedback" : after ? "Save answers and continue" : "Save answers and get ready";
-  return `<p class="eyebrow">${application ? "New situations" : after ? "After learning" : "Before learning"} · About ${minutes} minutes</p><h1 tabindex="-1">${heading}</h1>${paperContext()}<div class="notice"><strong>Please close the learning tools, the paper, and your notes.</strong> Answer on your own without other tools. It’s fine to choose “I don’t know” or skip. ${instructions}</div><form id="study-form">
-    ${(state.paper.questions || []).map((q, index) => `<fieldset class="quiz-question"><legend><span class="question-number">Question ${index + 1} of ${state.paper.questions.length}</span>${escapeHtml(q.prompt)}</legend>${q.options.map((option) => `<label class="choice"><input type="radio" name="answer_${escapeHtml(q.id)}" value="${escapeHtml(option.id)}"${checked(answers[q.id], option.id)} /><span>${escapeHtml(option.text)}</span></label>`).join("")}<label class="choice"><input type="radio" name="answer_${escapeHtml(q.id)}" value="dont_know"${checked(answers[q.id], "dont_know")} /><span>I don’t know</span></label><label class="choice skip"><input type="radio" name="answer_${escapeHtml(q.id)}" value=""${answers[q.id] === null ? " checked" : ""} /><span>Skip this question</span></label></fieldset>`).join("")}
-    <p class="small">Unanswered questions are saved as skipped. Your score won’t be shown during the study.</p>${errorSlot()}${button(next)}</form>`;
+  return `<p class="eyebrow">${application ? "New situations" : after ? "After learning" : "Before learning"} · About ${minutes} minutes</p><h1 tabindex="-1">${heading}</h1>${paperContext()}<div class="notice"><strong>Please close the learning tools, the paper, and your notes.</strong> Answer on your own without other tools. ${config.require_complete_quizzes ? "Please answer every question; “I don’t know” is a valid answer." : "It’s fine to choose “I don’t know” or skip."} ${instructions}</div><form id="study-form">
+    ${(state.paper.questions || []).map((q, index) => `<fieldset class="quiz-question"><legend><span class="question-number">Question ${index + 1} of ${state.paper.questions.length}</span>${escapeHtml(q.prompt)}</legend>${q.options.map((option) => `<label class="choice"><input type="radio" name="answer_${escapeHtml(q.id)}" value="${escapeHtml(option.id)}"${config.require_complete_quizzes ? " required" : ""}${checked(answers[q.id], option.id)} /><span>${escapeHtml(option.text)}</span></label>`).join("")}<label class="choice"><input type="radio" name="answer_${escapeHtml(q.id)}" value="dont_know"${config.require_complete_quizzes ? " required" : ""}${checked(answers[q.id], "dont_know")} /><span>I don’t know</span></label>${config.require_complete_quizzes ? "" : `<label class="choice skip"><input type="radio" name="answer_${escapeHtml(q.id)}" value=""${answers[q.id] === null ? " checked" : ""} /><span>Skip this question</span></label>`}</fieldset>`).join("")}
+    <p class="small">${config.require_complete_quizzes ? "Every question needs an answer before continuing." : "Unanswered questions are saved as skipped."} Your score won’t be shown during the study.</p>${errorSlot()}${button(next)}</form>`;
 }
 
 function readyMarkup(values) {
@@ -170,6 +188,9 @@ function readyMarkup(values) {
   const baseUrl = (config.conditions?.[state.condition]?.base_url || `http://localhost:${baseline ? "8768" : "5173"}`).replace(/\/$/, "");
   const preparation = baseline ? "the paper to finish loading" : "the paper’s guide to load";
   const tools = baseline ? "For this paper, use the chatbot and original PDF." : "Use any of the learning tools, the chat, or the original PDF. Choose tools and color lets you add or hide tools whenever you like.";
+  if (config.self_serve) {
+    return `<p class="eyebrow">Get ready to explore</p><h1 tabindex="-1">We’re preparing your learning page.</h1>${paperContext()}<p class="intro">Your paper is already selected. Preparation may take a few minutes; it does not use your ten minutes of learning time.</p><div class="notice"><strong>Your task:</strong> understand this paper’s main idea, how it works, what it found, and a limitation. Explore in the way that works for you using the assigned learning approach.<p>${tools}</p></div><div id="preparation-status" class="notice" role="status" aria-live="polite">Connecting to your learning page…</div><div class="actions" id="preparation-retry" hidden><button type="button" class="secondary" id="retry-preparation">Try again</button></div><form id="study-form"><input type="hidden" id="app_url" name="app_url" value="" /><div id="prepared-controls" hidden><p class="small">Start learning opens your page and starts the timer together. The page locks and returns here when time is up.</p>${button("Start learning")}</div>${errorSlot()}</form>`;
+  }
   return `<p class="eyebrow">Get ready to explore</p><h1 tabindex="-1">Your learning time starts when you’re ready.</h1>${paperContext()}<p class="intro">We’ll give you your ${escapeHtml(conditionName())} link. Open it and wait for ${preparation}, then return here to start the timer.</p><div class="notice"><strong>Your task:</strong> understand this paper’s main idea, how it works, what it found, and a limitation. Explore in the way that works for you using the assigned learning approach.<p>${tools}</p></div><form id="study-form">
     <div class="field"><label for="app_url">Your ${escapeHtml(conditionName())} session link</label><input type="url" id="app_url" name="app_url" required value="${escapeHtml(values.app_url || state.app_url || "")}" placeholder="${escapeHtml(baseUrl)}/?session=…" autocomplete="off" spellcheck="false" /><p class="hint">Facilitator: use a fresh ${escapeHtml(conditionName())} session for this participant and this paper. Finish ${baseline ? "paper preparation" : "upload and guide preparation"} before starting the timer.</p></div>
     <div class="actions"><button type="button" id="open-app" class="secondary">Open learning page <span aria-hidden="true">↗</span></button></div>
@@ -179,26 +200,26 @@ function readyMarkup(values) {
 
 function learningMarkup(values) {
   const safeUrl = safeLocalUrl(state.app_url);
-  return `<p class="eyebrow">Learning time</p><h1 tabindex="-1">Explore at your own pace.</h1>${paperContext()}<p class="intro">Use ${escapeHtml(conditionName())} in your other tab. ${state.condition === "baseline" ? "Ask questions in the chatbot and read the original PDF." : "Try whichever learning tools work for you, chat, or read the original PDF. You can change your tools and color at any time."} Return here when your time is up. The timer continues if you switch tabs or reload this page.</p>
+  return `<p class="eyebrow">Learning time</p><h1 tabindex="-1">Explore at your own pace.</h1>${paperContext()}<p class="intro">${config.self_serve ? "Your learning time is running." : `Use ${escapeHtml(conditionName())} in your other tab.`} ${state.condition === "baseline" ? "Ask questions in the chatbot and read the original PDF." : "Try whichever learning tools work for you, chat, or read the original PDF. You can change your tools and color at any time."} ${config.enforce_learning_deadline ? "The learning page locks and returns here automatically when time is up." : "Return here when your time is up."} The timer continues if you switch tabs or reload this page.</p>
     <div class="timer-wrap" id="timer-wrap"><div class="timer-label">Time remaining</div><div class="timer" id="timer" role="timer" aria-live="off">10:00</div><div class="timer-subtitle" id="timer-subtitle">${Math.round(state.learning_seconds / 60)} minutes with ${escapeHtml(conditionName())}</div></div>
-    ${safeUrl ? `<div class="actions"><a class="button secondary" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Return to learning page <span aria-hidden="true">↗</span></a></div>` : ""}
+    ${safeUrl ? `<div class="actions"><a class="button secondary" href="${escapeHtml(safeUrl)}"${config.self_serve ? "" : ' target="_blank" rel="noopener noreferrer"'}>Return to learning page <span aria-hidden="true">↗</span></a></div>` : ""}
     <p id="time-finished" class="notice warning" role="status" hidden>Your learning time is up. Please close the learning page and the paper, then continue to the questions.</p>
     <form id="study-form"><details id="early-details"${values.early_reason ? " open" : ""}><summary>Need to finish before the timer ends?</summary><div class="field"><label for="early_reason">Briefly tell us why</label><textarea id="early_reason" name="early_reason" rows="2" maxlength="2000">${escapeHtml(values.early_reason)}</textarea><p class="hint">For example, a technical problem or needing to leave. We will record the actual time.</p></div></details>
     ${errorSlot()}${button("Finish learning")}</form>`;
 }
 
 function learningNotesMarkup(values) {
-  return `<p class="eyebrow">Learning finished</p><h1 tabindex="-1">A quick note before the questions</h1>${paperContext()}<div class="notice"><strong>Please close or hide the learning tools and the paper.</strong> Your learning time has been recorded. Time on this page does not count toward learning.</div><form id="study-form">${textArea("interruptions", "Were there any interruptions or technical problems?", values.interruptions, "If there were none, leave this blank.")}${errorSlot()}${button("Continue to questions")}</form>`;
+  return `<p class="eyebrow">Learning finished</p><h1 tabindex="-1">A quick note before the questions</h1>${paperContext()}<div class="notice"><strong>${config.enforce_learning_deadline && config.self_serve ? "Your learning session is now locked." : "Please close or hide the learning tools and the paper."}</strong> Your learning time has been recorded. Time on this page does not count toward learning.</div><form id="study-form">${textArea("interruptions", "Were there any interruptions or technical problems?", values.interruptions, "If there were none, leave this blank.")}${errorSlot()}${button("Continue to questions")}</form>`;
 }
 
 function surveyMarkup(values) {
-  return `<p class="eyebrow">Your experience · About 2 minutes</p><h1 tabindex="-1">How was learning this paper?</h1>${paperContext()}<p class="intro">Tell us about the learning approach you just used. All questions on this page are optional.</p><form id="study-form">
-    ${rating("confidence", "How confident are you that you can explain this paper’s main idea?", values.confidence)}
-    ${rating("clarity", "How clear was the learning material?", values.clarity)}
-    ${rating("ease", "How easy was it to find the information you needed?", values.ease)}
-    ${rating("enjoyment", "How enjoyable was this experience?", values.enjoyment)}
-    ${rating("reuse", "How likely are you to use this learning approach for another unfamiliar paper?", values.reuse)}
-    ${rating("background_fit", "How well did this learning approach match your background?", values.background_fit)}
+  return `<p class="eyebrow">Your experience · About 2 minutes</p><h1 tabindex="-1">How was learning this paper?</h1>${paperContext()}<p class="intro">Tell us about the learning approach you just used. ${config.require_ratings ? "Please answer all six ratings. Feature choices and written comments are optional." : "All questions on this page are optional."}</p><form id="study-form">
+    ${rating("confidence", "How confident are you that you can explain this paper’s main idea?", values.confidence, config.require_ratings)}
+    ${rating("clarity", "How clear was the learning material?", values.clarity, config.require_ratings)}
+    ${rating("ease", "How easy was it to find the information you needed?", values.ease, config.require_ratings)}
+    ${rating("enjoyment", "How enjoyable was this experience?", values.enjoyment, config.require_ratings)}
+    ${rating("reuse", "How likely are you to use this learning approach for another unfamiliar paper?", values.reuse, config.require_ratings)}
+    ${rating("background_fit", "How well did this learning approach match your background?", values.background_fit, config.require_ratings)}
     <hr class="divider" /><fieldset><legend>Which features did you use? ${optional()}</legend><div class="feature-grid">${Object.entries(availableFeatures()).map(([value, text]) => `<label class="choice"><input type="checkbox" name="features" value="${value}"${(values.features || []).includes(value) ? " checked" : ""} /><span>${escapeHtml(text)}</span></label>`).join("")}</div><p class="hint">Select all that apply. Leave empty if you did not use any.</p></fieldset>
     <div class="field"><label for="most_helpful">Which feature helped you most? ${optional()}</label><select id="most_helpful" name="most_helpful"><option value="">Skip this question</option><option value="none"${selected(values.most_helpful, "none")}>None / not sure</option>${Object.entries(availableFeatures()).map(([value, text]) => `<option value="${value}"${selected(values.most_helpful, value)}${(values.features || []).includes(value) ? "" : " disabled"}>${escapeHtml(text)}</option>`).join("")}</select></div>
     ${textArea("confusing", "Was anything confusing or possibly incorrect? Give an example.", values.confusing)}
@@ -207,17 +228,21 @@ function surveyMarkup(values) {
 }
 
 function finalMarkup(values) {
-  return `<p class="eyebrow">One last reflection</p><h1 tabindex="-1">Looking across both learning approaches</h1><p class="intro">You’ve used the paper chatbot for one paper and Paper2Learn for the other. These final questions are optional.</p><form id="study-form">${selectField("preferred_approach", "Which approach would you choose for another unfamiliar paper?", [["paper2learn", "Paper2Learn"], ["baseline", "Paper chatbot"], ["same", "No preference"], ["unsure", "Not sure"]], values.preferred_approach)}${textArea("comparison", "Why? What worked differently across the two approaches?", values.comparison)}${textArea("improvement", "What one change would most improve either learning approach?", values.improvement)}${errorSlot()}${button("Finish study")}</form>`;
+  return `<p class="eyebrow">One last reflection</p><h1 tabindex="-1">Looking across both learning approaches</h1><p class="intro">You’ve used the paper chatbot for one paper and Paper2Learn for the other. ${config.require_final_preference ? "Please choose a preference; “No preference” or “Not sure” is fine. Written comments are optional." : "These final questions are optional."}</p><form id="study-form">${selectField("preferred_approach", "Which approach would you choose for another unfamiliar paper?", [["paper2learn", "Paper2Learn"], ["baseline", "Paper chatbot"], ["same", "No preference"], ["unsure", "Not sure"]], values.preferred_approach, "", config.require_final_preference)}${textArea("comparison", "Why? What worked differently across the two approaches?", values.comparison)}${textArea("improvement", "What one change would most improve either learning approach?", values.improvement)}${errorSlot()}${button("Finish study")}</form>`;
 }
 
 function doneMarkup() {
   const stopped = state.stage === "stopped";
-  return `<div class="completion-icon" aria-hidden="true">${stopped ? "–" : "✓"}</div><p class="eyebrow">${escapeHtml(state.participant_id)} · ${stopped ? "Study stopped" : "Study complete"}</p><h1 tabindex="-1">${stopped ? "Your study has stopped." : "Thank you for your time."}</h1><p class="intro">${stopped ? "The answers you already submitted are saved. You do not need to finish the remaining steps." : "Your answers and feedback have been saved. They will help us understand what works and what needs improvement."}</p><div class="notice">Let your facilitator know you’ve ${stopped ? "stopped" : "finished"}. You can close this page. If you would like your responses removed, tell your facilitator your code: <strong>${escapeHtml(state.participant_id)}</strong>.</div>${config.demo ? '<p class="small">This was a practice run. Demo responses are kept separate from real study responses.</p>' : ""}<details><summary>Facilitator: prepare for the next participant</summary><p class="hint">This clears the resume link in this browser. It does not delete the saved study responses.</p><div class="actions"><button type="button" class="secondary" id="new-participant">Start another participant</button></div></details>${errorSlot()}`;
+  return `<div class="completion-icon" aria-hidden="true">${stopped ? "–" : "✓"}</div><p class="eyebrow">${escapeHtml(state.participant_id)} · ${stopped ? "Study stopped" : "Study complete"}</p><h1 tabindex="-1">${stopped ? "Your study has stopped." : "Thank you for your time."}</h1><p class="intro">${stopped ? "The answers you already submitted are saved. You do not need to finish the remaining steps." : "Your answers and feedback have been saved. They will help us understand what works and what needs improvement."}</p><div class="notice"><strong>One last step: send your results.</strong><p>Download your ${stopped ? "partial results" : "results"} below. Send this ZIP to the person who invited you. Your results stay on this computer until you send the file.</p><div class="actions"><button type="button" class="primary" id="download-results">Download results ZIP</button></div><p id="download-status" class="hint" role="status" aria-live="polite"></p></div><p class="small">You can download the file again from this page. If you would like your responses removed, tell the person who invited you your code: <strong>${escapeHtml(state.participant_id)}</strong>.</p>${config.demo ? '<p class="small">This was a practice run. Demo responses are kept separate from real study responses.</p>' : ""}<details><summary>Facilitator: prepare for the next participant</summary><p class="hint">This clears the resume link in this browser. It does not delete the saved study responses. Download the current participant’s results first.</p><div class="actions"><button type="button" class="secondary" id="new-participant">Start another participant</button></div></details>${errorSlot()}`;
 }
 
 function render() {
   clearInterval(timerInterval);
+  clearTimeout(preparationTimer);
+  preparationEpoch += 1;
+  preparationReady = false;
   lastTimerExpired = false;
+  if (state?.server_now) serverClockOffset = Date.parse(state.server_now) - Date.now();
   renderEnvironment();
   const values = draft();
   const contents = !state ? enrollMarkup(values)
@@ -235,6 +260,7 @@ function render() {
   document.title = `${state ? STAGE_NAMES[state.stage] || "Thank you" : "Welcome"} · Paper2Learn study`;
   saveStatus.textContent = state ? "Submitted steps saved on this computer" : "No name or email needed";
   bindEvents();
+  if (config?.self_serve && state?.stage === "ready") prepareLearning();
   if (state?.stage === "learning") { tick(); timerInterval = setInterval(tick, 1000); }
   window.scrollTo({ top: 0, behavior: "auto" });
   document.querySelector("h1")?.focus({ preventScroll: true });
@@ -259,7 +285,7 @@ function responseFromForm() {
 function saveDraft() {
   if (!document.querySelector("#study-form")) return;
   const response = responseFromForm();
-  if (state?.stage === "ready") response.page_ready = document.querySelector("#page-ready").checked;
+  if (state?.stage === "ready" && document.querySelector("#page-ready")) response.page_ready = document.querySelector("#page-ready").checked;
   writeLocal(draftKey(), response);
   saveStatus.textContent = localStorageAvailable ? "Draft saved in this browser" : "Draft is in this tab; please keep it open";
 }
@@ -272,9 +298,106 @@ function safeLocalUrl(raw) {
   } catch { return null; }
 }
 
+async function prepareLearning(retry = false) {
+  clearTimeout(preparationTimer);
+  const epoch = ++preparationEpoch;
+  const token = state.token;
+  const revision = state.revision;
+  const active = () => epoch === preparationEpoch && state?.token === token && state.stage === "ready";
+  preparationReady = false;
+  document.querySelector("#prepared-controls").hidden = true;
+  document.querySelector("#preparation-retry").hidden = true;
+  document.querySelector("h1").textContent = "We’re preparing your learning page.";
+  document.querySelector("#preparation-status").textContent = "Preparing your paper and learning page. Your learning timer has not started.";
+  setBusy(busy);
+  const update = (result) => {
+    if (!active()) return;
+    const status = document.querySelector("#preparation-status");
+    if (result.status === "ready") {
+      const url = safeLocalUrl(result.app_url);
+      if (!url) throw new Error("The learning page returned an invalid link. Please try again or contact the person who invited you.");
+      preparationReady = true;
+      document.querySelector("#app_url").value = url;
+      document.querySelector("#prepared-controls").hidden = false;
+      document.querySelector("h1").textContent = "Your learning page is ready.";
+      status.textContent = "Ready! Start learning opens your page and begins your ten minutes.";
+      setBusy(busy);
+    } else if (result.status === "error") {
+      status.textContent = result.message || "We couldn’t prepare the learning page.";
+      const retryButton = document.querySelector("#retry-preparation");
+      retryButton.dataset.retry = String(Boolean(result.can_retry));
+      retryButton.textContent = result.can_retry ? "Try preparation again" : "Check again";
+      document.querySelector("#preparation-retry").hidden = false;
+    } else {
+      status.textContent = result.message || "Preparing your paper and learning page. Your learning timer has not started.";
+      preparationTimer = setTimeout(poll, 1000);
+    }
+  };
+  const failed = (error) => {
+    if (!active()) return;
+    document.querySelector("#preparation-status").textContent = error.message;
+    const retryButton = document.querySelector("#retry-preparation");
+    retryButton.dataset.retry = "false";
+    retryButton.textContent = "Reconnect";
+    document.querySelector("#preparation-retry").hidden = false;
+  };
+  const poll = async () => {
+    if (!active()) return;
+    try { update(await request(`/api/preparation?token=${encodeURIComponent(token)}`)); }
+    catch (error) { failed(error); }
+  };
+  try {
+    // Recheck the live learning app on reload/reconnect before trusting a saved ready state.
+    let result = retry ? await request("/api/prepare", { token, revision, retry: true })
+      : await request(`/api/preparation?token=${encodeURIComponent(token)}`);
+    if (result.status === "idle" && active()) result = await request("/api/prepare", { token, revision });
+    update(result);
+  }
+  catch (error) { failed(error); }
+}
+
+async function downloadResults() {
+  if (downloading || !state || !["complete", "stopped"].includes(state.stage)) return;
+  downloading = true;
+  const downloadButton = document.querySelector("#download-results");
+  const status = document.querySelector("#download-status");
+  const error = document.querySelector("#form-error");
+  downloadButton.disabled = true;
+  error.hidden = true;
+  status.textContent = "Preparing your results ZIP…";
+  try {
+    const response = await fetch("/api/results", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: state.token }), cache: "no-store",
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || "Your results could not be downloaded. Please try again.");
+    }
+    const blob = await response.blob();
+    const suppliedName = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1];
+    const filename = suppliedName?.match(/^[a-zA-Z0-9_.-]+\.zip$/) ? suppliedName : `paper2learn-${state.participant_id}-results.zip`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    status.textContent = `Download started: ${filename}. Send this ZIP to the person who invited you. You can download it again if needed.`;
+  } catch (error) {
+    status.textContent = "Your saved responses are still here.";
+    showError(error instanceof TypeError ? "The study server could not be reached. Reconnect it, then try downloading again." : error.message);
+  } finally {
+    downloading = false;
+    downloadButton.disabled = false;
+  }
+}
+
 function elapsedSeconds() {
   if (!state?.learning_started_at) return 0;
-  return Math.max(0, (Date.now() - Date.parse(state.learning_started_at)) / 1000);
+  return Math.max(0, (Date.now() + serverClockOffset - Date.parse(state.learning_started_at)) / 1000);
 }
 
 function tick() {
@@ -289,10 +412,21 @@ function tick() {
   document.querySelector("#timer-subtitle").textContent = expired ? "Time to close the learning page and continue" : `${Math.round(state.learning_seconds / 60)} minutes with ${conditionName()}`;
   const reason = document.querySelector("#early_reason").value.trim();
   document.querySelector("button[type=submit]").disabled = busy || (!expired && !reason);
+  if (expired && config.enforce_learning_deadline && !deadlineRefresh) refreshDeadline();
   if (expired && !lastTimerExpired) {
     document.title = "Learning time is up · Paper2Learn study";
     lastTimerExpired = true;
   }
+}
+
+async function refreshDeadline() {
+  deadlineRefresh = true;
+  const token = state?.token;
+  try {
+    const latest = await request(`/api/session?token=${encodeURIComponent(token)}`);
+    if (state?.token === token) { state = latest; render(); }
+  } catch (error) { showError("Your learning time has ended. Reconnecting to save the next step…"); }
+  finally { deadlineRefresh = false; }
 }
 
 function bindEvents() {
@@ -310,8 +444,10 @@ function bindEvents() {
     error.hidden = true;
     saveDraft();
     const response = responseFromForm();
+    if (state?.stage === "ready" && config.self_serve && !preparationReady) { showError("Please wait until your learning page is ready."); return; }
     if (state?.stage === "ready" && !safeLocalUrl(response.app_url)) { showError(`Use the local ${conditionName()} link from your facilitator, including its ?session= value.`); return; }
     const oldDraftKey = draftKey();
+    const openingLearning = state?.stage === "ready" && config.self_serve;
     setBusy(true);
     try {
       const next = state ? await request("/api/advance", { token: state.token, revision: state.revision, response }) : await request("/api/start", response);
@@ -319,6 +455,10 @@ function bindEvents() {
       writeLocal(TOKEN_KEY, state.token);
       writeLocal(oldDraftKey, null);
       render();
+      if (openingLearning && state.stage === "learning") {
+        const url = safeLocalUrl(state.app_url);
+        if (url) window.location.assign(url);
+      }
     } catch (error) { showError(error.message); }
     finally { setBusy(false); }
   });
@@ -336,6 +476,8 @@ function bindEvents() {
     document.querySelector("#form-error").hidden = true;
     window.open(url, "_blank", "noopener,noreferrer");
   });
+  document.querySelector("#retry-preparation")?.addEventListener("click", (event) => prepareLearning(event.currentTarget.dataset.retry === "true"));
+  document.querySelector("#download-results")?.addEventListener("click", downloadResults);
   document.querySelector("#new-participant")?.addEventListener("click", () => {
     writeLocal(TOKEN_KEY, null); writeLocal(ENROLL_KEY, null); state = null; render();
   });
@@ -368,28 +510,102 @@ document.querySelector("#confirm-stop").addEventListener("click", async () => {
   } finally { setBusy(false); }
 });
 
+function selectStorage() {
+  // Old running servers can still serve this updated JS before their next
+  // restart. Give them a version/mode scope, then migrate it by validation once
+  // the server supplies its durable database identity.
+  const compatibilityId = `compat:${encodeURIComponent(config.version)}:${config.demo ? "demo" : "real"}`;
+  const id = /^[a-f0-9]{32}$/.test(config.storage_id || "") ? config.storage_id : compatibilityId;
+  TOKEN_KEY = `paper2learn-human-study-token-v2:${id}`;
+  ENROLL_KEY = `paper2learn-human-study-enrollment-v2:${id}`;
+  compatibilityTokenKey = `paper2learn-human-study-token-v2:${compatibilityId}`;
+  legacyCheckedKey = `${TOKEN_KEY}:legacy-checked`;
+}
+
+function clearResumeFragment() {
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+}
+
+function archiveMissingToken(token) {
+  const archiveKey = `${TOKEN_KEY}:previous`;
+  const previous = readLocal(archiveKey, []);
+  const tokens = Array.isArray(previous) ? previous : [];
+  if (!tokens.includes(token)) writeLocal(archiveKey, [...tokens, token]);
+  writeLocal(TOKEN_KEY, null);
+}
+
+function resumeError(error, explicit) {
+  const missingLink = explicit && error.status === 404;
+  app.innerHTML = `<div class="card"><h1>${missingLink ? "This link belongs to a different or unavailable study." : "We couldn’t reconnect to your study."}</h1><p class="error" role="alert">${escapeHtml(error.message)}</p><p>${missingLink ? "Your saved session in this study has not been changed. You can return to it, or ask the person who invited you to check the link." : "Your saved session and drafts have been kept. Keep the launcher running, then try again."}</p><div class="actions"><button type="button" id="retry-load">Try again</button><button class="secondary" type="button" id="reset-resume">${explicit ? "Return to this study" : "Use a different participant code"}</button></div></div>`;
+  app.setAttribute("aria-busy", "false");
+  renderEnvironment();
+  document.querySelector("#retry-load").addEventListener("click", initialize);
+  document.querySelector("#reset-resume").addEventListener("click", () => {
+    if (explicit) {
+      clearResumeFragment();
+      initialize();
+    } else {
+      const token = readLocal(TOKEN_KEY);
+      if (token) archiveMissingToken(token);
+      writeLocal(legacyCheckedKey, true);
+      state = null;
+      render();
+    }
+  });
+}
+
 async function initialize() {
+  const epoch = ++initializationEpoch;
+  const active = () => epoch === initializationEpoch;
+  clearInterval(timerInterval);
+  clearTimeout(preparationTimer);
+  preparationEpoch += 1;
+  state = null;
+  startupNotice = "";
   try {
     const resume = new URLSearchParams(window.location.hash.slice(1)).get("resume");
-    if (resume) {
-      writeLocal(TOKEN_KEY, resume);
-      history.replaceState(null, "", window.location.pathname + window.location.search);
+    const nextConfig = await request("/api/config");
+    if (!active()) return;
+    config = nextConfig;
+    selectStorage();
+    const saved = readLocal(TOKEN_KEY);
+    let candidates = resume ? [{token: resume, source: "explicit"}]
+      : saved ? [{token: saved, source: "scoped"}] : [];
+    if (!resume && !saved && !readLocal(legacyCheckedKey, false)) {
+      const older = compatibilityTokenKey === TOKEN_KEY ? null : readLocal(compatibilityTokenKey);
+      const legacy = readLocal(LEGACY_TOKEN_KEY);
+      candidates = [...new Set([older, legacy].filter(token => typeof token === "string" && token))]
+        .map(token => ({token, source: "legacy"}));
     }
-    config = await request("/api/config");
-    const token = readLocal(TOKEN_KEY);
-    if (token) {
-      try { const result = await request(`/api/session?token=${encodeURIComponent(token)}`); state = result.state || result; }
-      catch (error) {
-        app.innerHTML = `<div class="card"><h1>We couldn’t resume your study.</h1><p class="error" role="alert">${escapeHtml(error.message)}</p><p>Your resume link has been kept. Ask the facilitator to check the study server before trying again.</p><div class="actions"><button type="button" id="retry-load">Try again</button><button class="secondary" type="button" id="reset-resume">Use a different participant code</button></div></div>`;
-        app.setAttribute("aria-busy", "false");
-        renderEnvironment();
-        document.querySelector("#retry-load").addEventListener("click", initialize);
-        document.querySelector("#reset-resume").addEventListener("click", () => { writeLocal(TOKEN_KEY, null); state = null; render(); });
+    for (const candidate of candidates) {
+      try {
+        const result = await request(`/api/session?token=${encodeURIComponent(candidate.token)}`);
+        if (!active()) return;
+        state = result.state || result;
+        // A recovery link never replaces a good saved session until validated.
+        writeLocal(TOKEN_KEY, state.token);
+        writeLocal(legacyCheckedKey, true);
+        if (resume) clearResumeFragment();
+        render();
         return;
+      } catch (error) {
+        if (!active()) return;
+        if (error.status !== 404 || candidate.source === "explicit") {
+          resumeError(error, candidate.source === "explicit");
+          return;
+        }
+        if (candidate.source === "scoped") archiveMissingToken(candidate.token);
+        startupNotice = candidate.source === "legacy"
+          ? "This is a different study from your earlier saved run. Choose your assigned code below; the earlier run is kept separately."
+          : "That saved session is no longer available in this study. Choose your assigned code below. Earlier saved links and drafts have been kept.";
       }
     }
+    // Keep legacy credentials for their original database. Never import their
+    // enrollment draft into a new run, and don't retry them on every reload.
+    writeLocal(legacyCheckedKey, true);
     render();
   } catch (error) {
+    if (!active()) return;
     app.innerHTML = `<div class="card"><h1>The study is not connected yet.</h1><p class="error" role="alert">${escapeHtml(error.message)}</p><div class="actions"><button type="button" id="retry-load">Try again</button></div></div>`;
     app.setAttribute("aria-busy", "false");
     document.querySelector("#retry-load").addEventListener("click", initialize);

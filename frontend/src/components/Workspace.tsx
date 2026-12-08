@@ -36,6 +36,7 @@ type Props = {
   onSessionChange: (session: Session) => void;
   onQuizChange: (quiz: Quiz) => void;
   onHome: () => void;
+  studyMode?: boolean;
 };
 
 export default function Workspace({
@@ -44,6 +45,7 @@ export default function Workspace({
   onSessionChange,
   onQuizChange,
   onHome,
+  studyMode = false,
 }: Props) {
   const [active, setActive] = useState("guide");
   const [chosenVisual, setChosenVisual] = useState<string>();
@@ -204,7 +206,7 @@ export default function Workspace({
       id: "paper",
       title: "Paper",
       content: (
-        <PaperView sessionId={session.id} filename={session.filename} target={paperTarget} />
+        <PaperView sessionId={session.id} filename={session.filename} target={paperTarget} studyMode={studyMode} />
       ),
     },
     {

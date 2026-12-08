@@ -8,10 +8,108 @@ let config;
 let busy = false;
 let poll;
 let renderedRequests = "";
+let studyAccess = null;
+let accessUnavailable = false;
+let accessDeadline = Infinity;
+let accessPoll;
+let accessClock;
+let accessChecking = false;
+let accessEnded = false;
+let workspaceLoading = false;
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const key = kind => `paper2learn-baseline:${sessionId}:${kind}`;
 function stored(kind) { try { return JSON.parse(localStorage.getItem(key(kind)) || "null"); } catch { return null; } }
 function save(kind, value) { try { value === null ? localStorage.removeItem(key(kind)) : localStorage.setItem(key(kind), JSON.stringify(value)); } catch {} }
+function returnToStudy() {
+  try {
+    const url = new URL(studyAccess?.return_url);
+    if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+        && url.port && !url.username && !url.password && !url.search && !url.hash && url.pathname === "/") return url.href;
+  } catch {}
+  return null;
+}
+function canLearn() {
+  return !sessionId || Boolean(studyAccess && !accessUnavailable && (!studyAccess.bound || (studyAccess.active && !accessEnded && performance.now() < accessDeadline)));
+}
+function timeLeft() {
+  const seconds = Math.max(0, Math.ceil((accessDeadline - performance.now()) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+function lockLearning() {
+  clearInterval(poll);
+  const ended = accessEnded || ["expired", "finished"].includes(studyAccess?.reason);
+  const returnUrl = returnToStudy();
+  app.innerHTML = `<section class="card" role="status"><h1>${ended ? "Your learning time has ended." : studyAccess?.reason === "not_started" ? "Start this session from the study." : "Checking your learning session…"}</h1><p>${ended ? "The paper and chat are now closed. Returning to your questions…" : accessUnavailable || studyAccess?.reason === "unavailable" ? "We can’t confirm your learning time right now. Keep the launcher running; this page will check again automatically." : "Your paper will appear when the study confirms that learning has started."}</p>${returnUrl ? `<a href="${escape(returnUrl)}">Return to study</a>` : ""}</section>`;
+  if (ended && returnUrl) location.replace(returnUrl);
+}
+function tickStudy() {
+  if (!studyAccess?.bound || !studyAccess.active || accessEnded) return;
+  if (performance.now() >= accessDeadline) {
+    accessEnded = true;
+    lockLearning();
+    return;
+  }
+  const clock = document.querySelector("#learning-countdown");
+  if (clock) clock.textContent = timeLeft();
+}
+async function loadWorkspace() {
+  if (!canLearn() || workspaceLoading) return;
+  workspaceLoading = true;
+  try {
+    const next = await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
+    if (!canLearn()) return;
+    session = next;
+    workspace();
+  } catch (error) {
+    if (!canLearn()) return;
+    app.innerHTML = `<section class="card"><h1>Could not open this session.</h1><p class="error">${escape(error.message)}</p><p>Keep the launcher running, then reload.</p></section>`;
+  } finally { workspaceLoading = false; }
+}
+async function checkStudyAccess() {
+  if (!sessionId || accessChecking || accessEnded) return;
+  accessChecking = true;
+  const requestedAt = performance.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/study-status`, {cache:"no-store", signal:controller.signal});
+    if (!response.ok) throw new Error("Study status unavailable");
+    const next = await response.json();
+    if (typeof next.bound !== "boolean" || typeof next.active !== "boolean" || (next.bound && next.active && (typeof next.remaining_seconds !== "number" || !Number.isFinite(next.remaining_seconds)))) throw new Error("Study status invalid");
+    if (accessEnded) return;
+    studyAccess = next;
+    accessUnavailable = false;
+    if (next.bound && next.active) accessDeadline = Math.min(accessDeadline, requestedAt + Math.max(0, next.remaining_seconds) * 1000);
+    if (next.bound && ["expired", "finished"].includes(next.reason)) accessEnded = true;
+    if (!canLearn()) lockLearning();
+    else if (!document.querySelector("#composer")) await loadWorkspace();
+    tickStudy();
+  } catch {
+    if (!accessEnded) { accessUnavailable = true; lockLearning(); }
+  } finally {
+    clearTimeout(timeout);
+    accessChecking = false;
+    if (!accessEnded && studyAccess?.bound !== false) accessPoll = setTimeout(checkStudyAccess, 1000);
+  }
+}
+function beginAccessChecks() {
+  clearTimeout(accessPoll);
+  clearInterval(accessClock);
+  studyAccess = null; accessUnavailable = false; accessDeadline = Infinity; accessEnded = false;
+  lockLearning();
+  void checkStudyAccess();
+  accessClock = setInterval(tickStudy, 200);
+}
+function recheckAfterWake() {
+  if (!sessionId || document.visibilityState === "hidden" || studyAccess?.bound === false || accessEnded) return;
+  accessUnavailable = true;
+  lockLearning();
+  clearTimeout(accessPoll);
+  void checkStudyAccess();
+}
+window.addEventListener("focus", recheckAfterWake);
+window.addEventListener("pageshow", recheckAfterWake);
+document.addEventListener("visibilitychange", recheckAfterWake);
 async function api(path, options) {
   const response = await fetch(path, options);
   let data;
@@ -47,14 +145,27 @@ function uploadPage() {
     const form = new FormData(); form.append("file", file); form.append("background", document.querySelector("#background").value);
     try {
       session = await api("/api/sessions", {method:"POST", body:form}); sessionId = session.id;
-      history.replaceState(null, "", "?session=" + sessionId); workspace();
+      history.replaceState(null, "", "?session=" + sessionId); beginAccessChecks();
     } catch (error) { showError(error.message); }
     finally { busy = false; button.disabled = false; button.textContent = "Open paper conversation"; }
   });
 }
 function workspace() {
+  if (!canLearn()) { lockLearning(); return; }
   clearInterval(poll); renderedRequests = "";
-  app.innerHTML = `${mockNotice()}<div class="row spread"><div><h1>Paper conversation</h1><p class="paper-title">${escape(session.filename)}</p></div><div class="row"><a class="link-button secondary" href="${escape(session.pdf_url)}" target="_blank" rel="noopener noreferrer">Read PDF ↗</a><a href="/">New paper</a></div></div><p class="subtle">${escape(session.model_name)} · Ask about the paper’s ideas, methods, evidence, or limitations.</p><section id="messages" class="messages" aria-label="Conversation" aria-live="polite"></section><form id="composer"><label for="question">Your question</label><textarea id="question" maxlength="10000" required placeholder="What is the paper’s main idea?"></textarea><p class="error" id="error" hidden></p><div id="delivery"></div><div class="row spread"><span class="subtle" id="status">Replies are saved with this session.</span><button id="send" type="submit">Send question</button></div></form>`;
+  const returnUrl = returnToStudy();
+  const studyBar = studyAccess?.bound ? `<div class="study-timer-bar"><span>Learning time remaining <strong id="learning-countdown" role="timer">${timeLeft()}</strong></span>${returnUrl ? `<a href="${escape(returnUrl)}">Return to study / finish early</a>` : ""}</div>` : "";
+  const paperControl = studyAccess?.bound ? '<button type="button" class="secondary" id="read-study-paper">Read PDF</button>' : `<a class="link-button secondary" href="${escape(session.pdf_url)}" target="_blank" rel="noopener noreferrer">Read PDF ↗</a><a href="/">New paper</a>`;
+  app.innerHTML = `${studyBar}${mockNotice()}<div class="row spread"><div><h1>Paper conversation</h1><p class="paper-title">${escape(session.filename)}</p></div><div class="row">${paperControl}</div></div><section id="study-paper" hidden><button type="button" class="secondary" id="close-study-paper">Close PDF</button><div id="study-paper-frame"></div></section><p class="subtle">${escape(session.model_name)} · Ask about the paper’s ideas, methods, evidence, or limitations.</p><section id="messages" class="messages" aria-label="Conversation" aria-live="polite"></section><form id="composer"><label for="question">Your question</label><textarea id="question" maxlength="10000" required placeholder="What is the paper’s main idea?"></textarea><p class="error" id="error" hidden></p><div id="delivery"></div><div class="row spread"><span class="subtle" id="status">Replies are saved with this session.</span><button id="send" type="submit">Send question</button></div></form>`;
+  document.querySelector("#read-study-paper")?.addEventListener("click", () => {
+    if (!canLearn()) { lockLearning(); return; }
+    document.querySelector("#study-paper").hidden = false;
+    document.querySelector("#study-paper-frame").innerHTML = `<iframe title="Study paper PDF" src="${escape(session.pdf_url)}#toolbar=0"></iframe>`;
+  });
+  document.querySelector("#close-study-paper")?.addEventListener("click", () => {
+    document.querySelector("#study-paper").hidden = true;
+    document.querySelector("#study-paper-frame").replaceChildren();
+  });
   document.querySelector("#question").value = stored("draft") || "";
   document.querySelector("#question").addEventListener("input", event => save("draft", event.target.value));
   document.querySelector("#composer").addEventListener("submit", event => {
@@ -67,6 +178,7 @@ function workspace() {
   renderMessages(); refreshBudget(); poll = setInterval(refreshSession, 1200);
 }
 function renderMessages() {
+  if (!canLearn() || !document.querySelector("#messages")) return;
   const signature = JSON.stringify(session.requests);
   if (signature !== renderedRequests) {
     const retried = new Set(session.requests.map(r => r.retry_of).filter(Boolean));
@@ -87,12 +199,14 @@ function renderMessages() {
   document.querySelector("#delivery").textContent = delivery ? "The delivery outcome is not confirmed yet. Checking status; retrying delivery uses the same request ID and will not start a second model call." : "";
 }
 async function sendRequest(payload) {
-  if (busy) return;
+  if (busy || !canLearn()) return;
   busy = true; save("delivery", payload); renderMessages();
   document.querySelector("#error").hidden = true;
   try {
-    session = await api(`/api/sessions/${sessionId}/chat`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+    const next = await api(`/api/sessions/${sessionId}/chat`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
     save("delivery", null);
+    if (!canLearn()) return;
+    session = next;
     if (!payload.retry_of) { document.querySelector("#question").value = ""; save("draft", null); }
   } catch (error) {
     // A definite validation/conflict rejection did not schedule this request.
@@ -103,9 +217,11 @@ async function sendRequest(payload) {
   finally { busy = false; renderMessages(); refreshBudget(); }
 }
 async function refreshSession() {
-  if (busy) return;
+  if (busy || !canLearn()) return;
   try {
-    session = await api(`/api/sessions/${sessionId}`);
+    const next = await api(`/api/sessions/${sessionId}`);
+    if (!canLearn()) return;
+    session = next;
     const error = document.querySelector("#error");
     if (error?.textContent.startsWith("Connection interrupted.")) error.hidden = true;
     const delivery = stored("delivery");
@@ -121,7 +237,7 @@ async function refreshSession() {
 async function start() {
   try {
     config = await api("/api/config");
-    if (sessionId) { session = await api(`/api/sessions/${encodeURIComponent(sessionId)}`); workspace(); }
+    if (sessionId) { beginAccessChecks(); }
     else { uploadPage(); refreshBudget(); }
   } catch (error) { app.innerHTML = `<section class="card"><h1>Could not open this session.</h1><p class="error">${escape(error.message)}</p><p>Check the server and session link, then reload.</p><a href="/">Start a fresh session</a></section>`; }
 }

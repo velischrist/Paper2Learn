@@ -28,6 +28,12 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
+.study-shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.study-shell > .screen { flex: 1; height: auto; min-height: 0; }
+.study-timer-bar { flex: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.55rem 1.25rem; background: #173f2d; color: white; font-size: 0.9rem; }
+.study-timer-bar strong { margin-left: 0.6rem; font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.study-timer-bar a { color: white; }
+.study-locked { max-width: 40rem; margin: 10vh auto; padding: 1.5rem; }
 h1, h2 { line-height: 1.25; margin: 0; }
 h1 { font-size: 1.9rem; letter-spacing: -0.01em; }
 h2 { font-size: 1.15rem; }
