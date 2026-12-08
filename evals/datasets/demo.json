@@ -1,0 +1,119 @@
+{
+  "fixture": true,
+  "cases": [
+    {
+      "id": "memory-1",
+      "paper": "papers/memory.json",
+      "background": "An undergraduate unfamiliar with this fictional study.",
+      "objective": "Explain the measured outcome.",
+      "reference": {
+        "facts": [
+          {
+            "text": "The synthetic study compared spaced practice with one long practice session.",
+            "source_ids": [
+              "p1-1"
+            ]
+          }
+        ],
+        "misconceptions": [
+          "The finding establishes outcomes that the study did not measure."
+        ]
+      }
+    },
+    {
+      "id": "memory-2",
+      "paper": "papers/memory.json",
+      "background": "An undergraduate unfamiliar with this fictional study.",
+      "objective": "Distinguish the finding from an unsupported generalization.",
+      "reference": {
+        "facts": [
+          {
+            "text": "The synthetic study compared spaced practice with one long practice session.",
+            "source_ids": [
+              "p1-1"
+            ]
+          }
+        ],
+        "misconceptions": [
+          "The finding establishes outcomes that the study did not measure."
+        ]
+      }
+    },
+    {
+      "id": "routing-1",
+      "paper": "papers/routing.json",
+      "background": "An undergraduate unfamiliar with this fictional study.",
+      "objective": "Explain the performance tradeoff.",
+      "reference": {
+        "facts": [
+          {
+            "text": "The synthetic routing study compared two path-selection methods on a fixed network.",
+            "source_ids": [
+              "p1-1"
+            ]
+          }
+        ],
+        "misconceptions": [
+          "The finding establishes outcomes that the study did not measure."
+        ]
+      }
+    },
+    {
+      "id": "routing-2",
+      "paper": "papers/routing.json",
+      "background": "An undergraduate unfamiliar with this fictional study.",
+      "objective": "Identify the limit of the experimental evidence.",
+      "reference": {
+        "facts": [
+          {
+            "text": "The synthetic routing study compared two path-selection methods on a fixed network.",
+            "source_ids": [
+              "p1-1"
+            ]
+          }
+        ],
+        "misconceptions": [
+          "The finding establishes outcomes that the study did not measure."
+        ]
+      }
+    },
+    {
+      "id": "plants-1",
+      "paper": "papers/plants.json",
+      "background": "An undergraduate unfamiliar with this fictional study.",
+      "objective": "Explain the manipulated variable and measured outcome.",
+      "reference": {
+        "facts": [
+          {
+            "text": "In a synthetic greenhouse experiment, plants randomly assigned to additional light grew taller over two weeks.",
+            "source_ids": [
+              "p1-1"
+            ]
+          }
+        ],
+        "misconceptions": [
+          "The finding establishes outcomes that the study did not measure."
+        ]
+      }
+    },
+    {
+      "id": "plants-2",
+      "paper": "papers/plants.json",
+      "background": "An undergraduate unfamiliar with this fictional study.",
+      "objective": "Distinguish height growth from unmeasured yield.",
+      "reference": {
+        "facts": [
+          {
+            "text": "In a synthetic greenhouse experiment, plants randomly assigned to additional light grew taller over two weeks.",
+            "source_ids": [
+              "p1-1"
+            ]
+          }
+        ],
+        "misconceptions": [
+          "The finding establishes outcomes that the study did not measure."
+        ]
+      }
+    }
+  ]
+}

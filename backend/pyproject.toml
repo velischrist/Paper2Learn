@@ -30,3 +30,6 @@ dev = [
     "pytest>=9.2.0",
     "reportlab>=5.1.0",
 ]
+eval = [
+    "harbor==0.28.0",
+]

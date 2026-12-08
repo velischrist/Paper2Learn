@@ -1,0 +1,8 @@
+{
+  "title": "Understanding a toy affine rule",
+  "questions": [
+    {"prompt": "For y = 2x + 1, how much does y increase when x increases by one?", "options": ["One, because the constant is one.", "Two, because the multiplier of x is two.", "Three, by adding the multiplier and constant.", "It doubles its previous value."], "correct_option": 1, "explanation": "The constant is unchanged; multiplying the extra unit of x by two increases y by two.", "source_ids": ["p1"]},
+    {"prompt": "What are the outputs at x = 0 and x = 2, respectively?", "options": ["0 and 4", "1 and 3", "1 and 5", "2 and 6"], "correct_option": 2, "explanation": "At zero the output is the constant 1. At two it is 2 times 2 plus 1, or 5.", "source_ids": ["p1"]},
+    {"prompt": "What conclusion does this source justify?", "options": ["The defined toy rule gives y = 5 at x = 2.", "All real populations follow this linear rule.", "The rule was fitted to measured population data.", "The example establishes a causal effect in a real population."], "correct_option": 0, "explanation": "The source defines a mathematical example and explicitly disclaims evidence about real populations.", "source_ids": ["p1"]}
+  ]
+}

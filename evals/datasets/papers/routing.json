@@ -1,0 +1,13 @@
+{
+  "id": "routing",
+  "filename": "Synthetic routing experiment",
+  "file_path": "",
+  "page_count": 1,
+  "passages": [
+    {
+      "id": "p1-1",
+      "page": 1,
+      "text": "The synthetic routing study compared two path-selection methods on a fixed network. Method A reduced average travel time but required more computation. The experiment did not test changing networks."
+    }
+  ]
+}

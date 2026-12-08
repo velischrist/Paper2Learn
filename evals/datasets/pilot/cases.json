@@ -1,0 +1,41 @@
+{
+  "fixture": false,
+  "cases": [
+    {
+      "id": "attention-scaled-multihead",
+      "paper": "../local/pilot/attention/paper.json",
+      "background": "A CS undergraduate familiar with vectors, matrices, softmax, and basic neural networks, but unfamiliar with this paper.",
+      "objective": "Explain how queries, keys, and values produce scaled dot-product attention, why scores are scaled by the square root of the key dimension, and how multiple heads combine information from different representation subspaces."
+    },
+    {
+      "id": "attention-position-masking",
+      "paper": "../local/pilot/attention/paper.json",
+      "background": "A CS undergraduate familiar with vectors, matrices, softmax, and basic neural networks, but unfamiliar with this paper.",
+      "objective": "Explain how positional encodings supply order information without recurrence, and distinguish encoder self-attention, masked decoder self-attention, and encoder-decoder attention, including why the decoder must not attend to future output positions."
+    },
+    {
+      "id": "gepa-reflection-loop",
+      "paper": "../local/pilot/gepa/paper.json",
+      "background": "A CS undergraduate familiar with LLM prompts, tool calls, training versus inference, and basic optimization, but unfamiliar with this paper.",
+      "objective": "Trace GEPA's prompt-improvement loop from sampled execution traces and feedback through natural-language reflection, prompt mutation, and evaluation. Explain what is optimized and distinguish prompt updates from model-weight updates."
+    },
+    {
+      "id": "gepa-pareto-selection",
+      "paper": "../local/pilot/gepa/paper.json",
+      "background": "A CS undergraduate familiar with LLM prompts, tool calls, training versus inference, and basic optimization, but unfamiliar with this paper.",
+      "objective": "Explain GEPA's instance-level Pareto candidate selection and why retaining candidates that excel on different examples can help search. Explain how its merge operation can combine complementary improvements and distinguish this from always selecting the single highest-average-scoring prompt."
+    },
+    {
+      "id": "react-reason-act-observe",
+      "paper": "../local/pilot/react/paper.json",
+      "background": "A CS undergraduate familiar with LLM prompting, chain-of-thought reasoning, and basic API calls, but unfamiliar with this paper.",
+      "objective": "Explain how ReAct interleaves reasoning, actions, and observations, including how an external observation can revise the next reasoning step or action. Distinguish this process from reasoning-only and acting-only approaches."
+    },
+    {
+      "id": "react-evidence-failure-modes",
+      "paper": "../local/pilot/react/paper.json",
+      "background": "A CS undergraduate familiar with LLM prompting, chain-of-thought reasoning, and basic API calls, but unfamiliar with this paper.",
+      "objective": "Explain the paper's comparison of ReAct with chain-of-thought on knowledge-intensive tasks: how retrieval can reduce hallucination, how uninformative search results can derail ReAct, and why combining reasoning with and without retrieval can help. Ground the explanation in the reported evidence rather than claiming that ReAct always performs better."
+    }
+  ]
+}
