@@ -6,6 +6,11 @@
 # Local data: uploaded PDFs and the SQLite database
 backend/data/
 
+# Human pilot responses, exports, and rehearsal data
+evaluation/human/data/
+evaluation/human/demo-data/
+evaluation/human/exports/
+
 # Python
 __pycache__/
 *.py[cod]
