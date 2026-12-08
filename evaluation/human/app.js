@@ -7,7 +7,8 @@ const TOKEN_KEY = "paper2learn-human-study-token-v1";
 const ENROLL_KEY = "paper2learn-human-study-enrollment-v1";
 const FEATURES = {
   guide: "Paper guide", chat: "Conversation with the chatbot", glossary: "Glossary",
-  visuals: "Visualizations", practice_quiz: "Practice quizzes", paper: "Original paper / PDF",
+  visuals: "Visualizations", practice_quiz: "Practice quizzes", equation: "Equations",
+  picture: "Big picture", primer: "Primers", linkup: "Linkup", paper: "Original paper / PDF",
 };
 const RATING_LABELS = {
   confidence: ["Not at all confident", "Slightly confident", "Moderately confident", "Very confident", "Extremely confident"],
@@ -15,6 +16,7 @@ const RATING_LABELS = {
   ease: ["Very difficult", "Somewhat difficult", "Neither difficult nor easy", "Somewhat easy", "Very easy"],
   enjoyment: ["Not at all enjoyable", "Slightly enjoyable", "Moderately enjoyable", "Very enjoyable", "Extremely enjoyable"],
   reuse: ["Very unlikely", "Somewhat unlikely", "Neither likely nor unlikely", "Somewhat likely", "Very likely"],
+  background_fit: ["Not at all well", "Slightly well", "Moderately well", "Very well", "Extremely well"],
 };
 const STAGE_NAMES = {
   paper_intro: "Before you begin", pre: "Before learning", ready: "Get ready",
@@ -112,8 +114,8 @@ function rating(name, question, current) {
 
 function renderEnvironment() {
   const notices = [];
-  if (config?.demo || state?.demo) notices.push('<div class="environment"><strong>Practice run.</strong> These responses are marked as demo data and kept separate from the study.</div>');
-  if (config && !config.ready) notices.push('<div class="environment"><strong>Facilitator note:</strong> the assessment bank is marked as a draft. Check the paper choices, questions, and answer key before using it with participants.</div>');
+  if (config?.demo || state?.demo) notices.push('<div class="environment"><strong>Practice run.</strong> Answers here won’t count toward the study.</div>');
+  if (config && !config.ready) notices.push('<div class="environment"><strong>For the team:</strong> review the draft paper questions and answer keys before sessions.</div>');
   if (!localStorageAvailable) notices.push('<div class="environment">This browser cannot save a resume link. Keep this tab open; submitted answers are still saved by the study server.</div>');
   environment.innerHTML = notices.join("");
 }
@@ -127,12 +129,12 @@ function progressMarkup() {
 function enrollMarkup(values) {
   const background = values.background || {};
   const experience = [[0, "None"], [1, "Introductory exposure"], [2, "Coursework or regular use"], [3, "Advanced study or work"]];
-  return `<p class="eyebrow">Welcome · About 45–55 minutes</p><h1 tabindex="-1">Help us understand how people learn.</h1><p class="intro">You’ll explore two research papers using two learning approaches: a paper chatbot for one paper, and Paper2Learn for the other. We’re interested in what helps, what gets in the way, and what you take away from each experience.</p>
+  return `<p class="eyebrow">Welcome · About 45–55 minutes</p><h1 tabindex="-1">Thanks for trying this with us.</h1><p class="intro">You’ll try a paper chatbot for one paper and Paper2Learn for another, then tell us how it went. Honest feedback—including what was confusing or didn’t work—will help us improve the project.</p>
     <ol class="steps"><li><span class="step-no">01</span><strong>Before</strong> A few short questions</li><li><span class="step-no">02</span><strong>Explore</strong> 10 minutes per paper</li><li><span class="step-no">03</span><strong>Reflect</strong> Questions and feedback</li></ol>
-    <div class="notice"><p><strong>This is a course project, and participation is voluntary.</strong> You may skip questions or stop at any time. “I don’t know” is a useful answer. We’re studying the learning approaches, not evaluating you.</p><p>We save your answers, timing, and feedback locally using a participant code. We do not need your name or email. We do not record audio or video. Deidentified results may appear in our course report or presentation. Both chatbots send the paper, chat messages, and any learner background you provide there to OpenRouter and its model providers. This study questionnaire does not use a model. Ask the facilitator if you would like your study responses deleted.</p></div>
+    <div class="notice"><p><strong>Join in if you’d like.</strong> You can skip questions or stop whenever you want. “I don’t know” is completely fine.</p><p>We’ll save your answers, timing, and feedback on this computer under a code, and may share results without names in our class report or presentation. No name or email is needed, and we don’t record audio or video. Both chatbots send the paper, your messages, and any background you give them to OpenRouter and its model providers. This questionnaire doesn’t use a model. Just ask us if you’d like your study responses deleted.</p></div>
     <form id="study-form">
-    <div class="field"><label for="participant_id">Your participant code</label><select id="participant_id" name="participant_id" required><option value="">Choose the code from your facilitator</option>${(config.participants || []).map((id) => `<option value="${escapeHtml(id)}"${selected(values.participant_id, id)}>${escapeHtml(id)}</option>`).join("")}</select></div>
-    <label class="checkline"><input name="consent" type="checkbox" required${values.consent ? " checked" : ""} /><span>I understand the information above and agree to participate.</span></label>
+    <div class="field"><label for="participant_id">Your code</label><select id="participant_id" name="participant_id" required><option value="">Choose the code we gave you</option>${(config.participants || []).map((id) => `<option value="${escapeHtml(id)}"${selected(values.participant_id, id)}>${escapeHtml(id)}</option>`).join("")}</select></div>
+    <label class="checkline"><input name="consent" type="checkbox" required${values.consent ? " checked" : ""} /><span>I’ve read the above and I’m happy to take part.</span></label>
     <label class="checkline"><input name="quote_permission" type="checkbox"${values.quote_permission ? " checked" : ""} /><span>You may quote my feedback without my name in the course report or presentation. ${optional()}</span></label>
     <hr class="divider" /><h2>A little about your background</h2><p class="small">All background questions are optional.</p>
     ${selectField("field", "Which area best describes your background?", [["computer_science", "Computer science / AI"], ["nontechnical", "No technical background"], ["other", "Another background"]], background.field)}
@@ -167,8 +169,8 @@ function readyMarkup(values) {
   const baseline = state.condition === "baseline";
   const baseUrl = (config.conditions?.[state.condition]?.base_url || `http://localhost:${baseline ? "8768" : "5173"}`).replace(/\/$/, "");
   const preparation = baseline ? "the paper to finish loading" : "the paper’s guide to load";
-  const tools = baseline ? "Use the paper chatbot to ask questions and read the original PDF. This session uses text Q&A and the paper only; do not use generated visualizations, practice quizzes, or Paper2Learn." : "You can use the guide, chat, glossary, visualizations, practice quizzes, and original PDF.";
-  return `<p class="eyebrow">Get ready to explore</p><h1 tabindex="-1">Your learning time starts when you’re ready.</h1>${paperContext()}<p class="intro">Ask your facilitator for your ${escapeHtml(conditionName())} session link. Open it and wait for ${preparation}, then return here to start the timer.</p><div class="notice"><strong>Your task:</strong> understand this paper’s main idea, how it works, what it found, and a limitation. Explore in the way that works for you using the assigned learning approach.<p>${tools}</p></div><form id="study-form">
+  const tools = baseline ? "For this paper, use the chatbot and original PDF." : "Use any of the learning tools, the chat, or the original PDF. Choose tools and color lets you add or hide tools whenever you like.";
+  return `<p class="eyebrow">Get ready to explore</p><h1 tabindex="-1">Your learning time starts when you’re ready.</h1>${paperContext()}<p class="intro">We’ll give you your ${escapeHtml(conditionName())} link. Open it and wait for ${preparation}, then return here to start the timer.</p><div class="notice"><strong>Your task:</strong> understand this paper’s main idea, how it works, what it found, and a limitation. Explore in the way that works for you using the assigned learning approach.<p>${tools}</p></div><form id="study-form">
     <div class="field"><label for="app_url">Your ${escapeHtml(conditionName())} session link</label><input type="url" id="app_url" name="app_url" required value="${escapeHtml(values.app_url || state.app_url || "")}" placeholder="${escapeHtml(baseUrl)}/?session=…" autocomplete="off" spellcheck="false" /><p class="hint">Facilitator: use a fresh ${escapeHtml(conditionName())} session for this participant and this paper. Finish ${baseline ? "paper preparation" : "upload and guide preparation"} before starting the timer.</p></div>
     <div class="actions"><button type="button" id="open-app" class="secondary">Open learning page <span aria-hidden="true">↗</span></button></div>
     <label class="checkline"><input id="page-ready" type="checkbox" required${values.page_ready ? " checked" : ""} /><span>The learning page is open and ready.</span></label>
@@ -177,7 +179,7 @@ function readyMarkup(values) {
 
 function learningMarkup(values) {
   const safeUrl = safeLocalUrl(state.app_url);
-  return `<p class="eyebrow">Learning time</p><h1 tabindex="-1">Explore at your own pace.</h1>${paperContext()}<p class="intro">Use ${escapeHtml(conditionName())} in your other tab. ${state.condition === "baseline" ? "Ask questions in the chatbot and read the original PDF." : "Use the guide, chat, glossary, visualizations, practice quizzes, or original PDF."} Return here when your time is up. The timer continues if you switch tabs or reload this page.</p>
+  return `<p class="eyebrow">Learning time</p><h1 tabindex="-1">Explore at your own pace.</h1>${paperContext()}<p class="intro">Use ${escapeHtml(conditionName())} in your other tab. ${state.condition === "baseline" ? "Ask questions in the chatbot and read the original PDF." : "Try whichever learning tools work for you, chat, or read the original PDF. You can change your tools and color at any time."} Return here when your time is up. The timer continues if you switch tabs or reload this page.</p>
     <div class="timer-wrap" id="timer-wrap"><div class="timer-label">Time remaining</div><div class="timer" id="timer" role="timer" aria-live="off">10:00</div><div class="timer-subtitle" id="timer-subtitle">${Math.round(state.learning_seconds / 60)} minutes with ${escapeHtml(conditionName())}</div></div>
     ${safeUrl ? `<div class="actions"><a class="button secondary" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Return to learning page <span aria-hidden="true">↗</span></a></div>` : ""}
     <p id="time-finished" class="notice warning" role="status" hidden>Your learning time is up. Please close the learning page and the paper, then continue to the questions.</p>
@@ -196,6 +198,7 @@ function surveyMarkup(values) {
     ${rating("ease", "How easy was it to find the information you needed?", values.ease)}
     ${rating("enjoyment", "How enjoyable was this experience?", values.enjoyment)}
     ${rating("reuse", "How likely are you to use this learning approach for another unfamiliar paper?", values.reuse)}
+    ${rating("background_fit", "How well did this learning approach match your background?", values.background_fit)}
     <hr class="divider" /><fieldset><legend>Which features did you use? ${optional()}</legend><div class="feature-grid">${Object.entries(availableFeatures()).map(([value, text]) => `<label class="choice"><input type="checkbox" name="features" value="${value}"${(values.features || []).includes(value) ? " checked" : ""} /><span>${escapeHtml(text)}</span></label>`).join("")}</div><p class="hint">Select all that apply. Leave empty if you did not use any.</p></fieldset>
     <div class="field"><label for="most_helpful">Which feature helped you most? ${optional()}</label><select id="most_helpful" name="most_helpful"><option value="">Skip this question</option><option value="none"${selected(values.most_helpful, "none")}>None / not sure</option>${Object.entries(availableFeatures()).map(([value, text]) => `<option value="${value}"${selected(values.most_helpful, value)}${(values.features || []).includes(value) ? "" : " disabled"}>${escapeHtml(text)}</option>`).join("")}</select></div>
     ${textArea("confusing", "Was anything confusing or possibly incorrect? Give an example.", values.confusing)}
@@ -248,7 +251,7 @@ function responseFromForm() {
   if (state.stage === "ready") return { app_url: val("app_url").trim() };
   if (state.stage === "learning") return { early_reason: val("early_reason").trim() };
   if (state.stage === "learning_notes") return { interruptions: val("interruptions").trim() };
-  if (state.stage === "survey") return { confidence: num("confidence"), clarity: num("clarity"), ease: num("ease"), enjoyment: num("enjoyment"), reuse: num("reuse"), features: fd.getAll("features"), most_helpful: val("most_helpful") || null, confusing: val("confusing").trim(), adaptation: val("adaptation").trim() };
+  if (state.stage === "survey") return { confidence: num("confidence"), clarity: num("clarity"), ease: num("ease"), enjoyment: num("enjoyment"), reuse: num("reuse"), background_fit: num("background_fit"), features: fd.getAll("features"), most_helpful: val("most_helpful") || null, confusing: val("confusing").trim(), adaptation: val("adaptation").trim() };
   if (state.stage === "final") return { preferred_approach: val("preferred_approach") || null, comparison: val("comparison").trim(), improvement: val("improvement").trim() };
   return {};
 }

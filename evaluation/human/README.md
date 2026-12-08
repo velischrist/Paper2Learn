@@ -28,7 +28,7 @@ python3 evaluation/human/server.py serve --participants 4
 
 Open **http://127.0.0.1:8766** for the study. For a free rehearsal, use `./dev.sh --mock`, add `--mock` to the baseline command, and `--demo` to the study command. Mock content cannot be used as real evaluation data. The study questionnaire itself never calls a model. The baseline extracts uploaded PDFs without a paid call; sending a chat message uses the shared paid model transport.
 
-If the previous preview is still running on 8766, use `serve --port 8767` and open **http://127.0.0.1:8767**. Use the same port with the `resume` command. Changed instruments need a fresh data directory if the old one contains participants: `serve --demo --data-dir evaluation/human/demo-data/comparison-v4`. This preserves earlier rehearsal data instead of rewriting it. The v4 draft adds post-only application questions; do not combine earlier instrument responses with this version.
+If the previous preview is still running on 8766, use `serve --port 8767` and open **http://127.0.0.1:8767**. Use the same port with the `resume` command. Changed instruments need a fresh data directory if the old one contains participants: `serve --demo --data-dir evaluation/human/demo-data/comparison-v5`. This preserves earlier rehearsal data instead of rewriting it. The v5 draft adds the background-fit rating and new tool choices, retaining the same quizzes. Start new collection in a fresh folder if v4 already has responses; keep earlier results labeled by their instrument version.
 
 All services are local. Run participants sequentially on the facilitator's computer, in person or through controlled screen sharing; this is not a hosted survey link. If the app ports change, update `conditions.*.base_url` in [study.json](study.json) before collection. The study checks the local origin to catch a link to the wrong condition.
 
@@ -37,11 +37,11 @@ All services are local. Run participants sequentially on the facilitator's compu
 | Condition | Available experience |
 | --- | --- |
 | Paper chatbot | Uploaded paper, ordinary conversational Q&A, and original PDF. No generated guide, glossary, visualizations, practice quizzes, or specialist tools. |
-| Paper2Learn | The full existing guide, glossary, chat, visualizations, practice quizzes, and PDF. |
+| Paper2Learn | Guide, glossary, chat, PDF, and personalized learning tools: Visuals, Quizzes, Equations, Big picture, Primers, and Linkup. Learners can change which tools are enabled. |
 
 The baseline uses the same `OPENROUTER_MODEL` teacher setting and the existing persistent cumulative budget ledger. Its own chat data are separate. Set an identical learner-background description in both apps for a participant. Check the same model setting is active in both processes; record model names, app revision, and changes during collection. Do not copy API keys into notes or exports.
 
-This compares **whole learning experiences**. It does not isolate visualization alone: guide availability, prompts, interface, and specialist models also differ. All baseline requests use the normal $5 cumulative allowance; this kit does not reset or increase it. Check available allowance before collection. A failure caused by the budget should be recorded, not silently replaced by mock output.
+This compares **whole learning experiences**. It does not isolate visualization alone: guide availability, prompts, interface, and specialist models also differ. Leave personalization enabled and let people change their tools; they need not try every feature. Record the app's initial/final available tools alongside the survey's self-reported usage. All baseline requests use the configured shared cumulative allowance; this kit does not reset or increase it. Check available allowance before collection. A failure caused by the budget should be recorded, not silently replaced by mock output.
 
 ## CS paper choices and comparable difficulty
 
@@ -95,9 +95,9 @@ The study preparation page shows the assigned approach. Paste its fresh local `?
 
 Allow **45–55 minutes per participant**: twenty minutes learning plus instructions, questions, and transitions. There are 24 quiz responses per participant: (4 pre + 4 repeated post + 4 new application) × 2 papers. Use the same facilitator and wording where possible.
 
-Say: “We are comparing two ways of learning from papers. We are testing the approaches, not you. Unfamiliar questions are expected. You can choose ‘I don't know,’ skip a question, or stop. Please do not include your name or personal details. We want honest feedback.” Avoid presenting Paper2Learn as the approach expected to win.
+Keep the introduction friendly: “Thanks for helping us try this! You'll use two ways of learning from papers, then tell us how it went. No prep needed. ‘I don't know’ is fine, and you can skip a question or stop. Please tell us what was confusing or annoying too—that's useful feedback.” Use the same framing for everyone and avoid suggesting which approach should win.
 
-Explain local response storage and that both chatbots send paper text, background, and messages through OpenRouter to model providers. This kit does not record audio/video. Participation and deidentified quotation permission are separate. Keep recruitment names outside the dataset; codes do not guarantee anonymity in a tiny sample. Do not imply institutional approval.
+Let people read the short intro on screen: answers stay on the study computer, chatbot inputs go through OpenRouter to model providers, and the kit does not record audio/video. The optional quote checkbox is separate from taking part. Use participant codes in the export.
 
 For each paper:
 
@@ -107,9 +107,41 @@ For each paper:
 4. **End learning.** At the cutoff, click **Finish learning** immediately and hide all learning aids. The timer does not close the other app. Record interruptions afterward; note-entry time is outside learning time.
 5. **Closed-tool postquiz (~3 minutes).** Repeat the same four questions. No feedback was provided between tests, but repetition still introduces a practice/testing effect.
 6. **New application questions (~3–4 minutes).** After submitting the repeated postquiz, answer four new scenarios with tools still closed. No answer feedback is shown. These are a separate post-only measure, not part of the pre/post gain.
-7. **Survey (~2 minutes).** Use identical neutral rating wording in both conditions. Feature choices reflect what was available. Do not coach responses.
+7. **Survey (~2 minutes).** Six shared ratings cover confidence, clarity, ease, enjoyment, reuse, and fit to the person's background, followed by feature use and comments. Feature choices reflect the software used. Let people answer in their own words.
 
 Normal generation waits count toward learning. The timer persists across reloads and does not pause when switching tabs. Record failures, early endings, overruns, and assistance rather than dropping unsuccessful sessions. After both approaches, ask preference and why. This preference is also influenced by the different papers and order. Discuss answers only after all assessments.
+
+## Short reference video
+
+Aim for **2½–3 minutes**, showing the sequence once. This is a quick orientation for people we know, not a formal training video. The actual session remains about 45–55 minutes. Pause briefly over each control; there is no need to read every survey item or demonstrate every learning tool.
+
+| Time | Show and explain |
+| --- | --- |
+| 0:00–0:25 | Welcome, participant code, and background. “Thanks for helping us try this—no prep needed.” |
+| 0:25–0:45 | Sample quiz controls. Four questions before each paper; “I don't know” and skip are fine. |
+| 0:45–1:25 | Assigned learning link and timer. One paper uses the chatbot, the other Paper2Learn; ten minutes each. Show chat and where to change tools, without teaching paper content. |
+| 1:25–2:10 | Return when time is up; close learning aids. Four repeated questions, then four new ones, then six ratings and comments. |
+| 2:10–2:40 | Repeat for the second paper, choose a preferred approach, and finish. “Please tell us what didn't work, too.” |
+
+Suggested narration:
+
+> Hey, thanks for helping us try Paper2Learn. This video just shows how the session works. The whole thing takes about 45 to 55 minutes, including twenty minutes exploring two papers.
+>
+> Start with the code we give you, read the short intro, and tell us a little about your background. You don't need to prepare or study anything beforehand.
+>
+> Before each paper, there are a few familiarity questions and four multiple-choice questions. Answer what you can with the paper and learning tools closed. “I don't know” is a useful answer, and you can skip anything.
+>
+> Next, open the learning-page link we give you. One paper uses a basic chatbot and PDF; the other uses Paper2Learn. Wait until the page is ready, then start the ten-minute timer.
+>
+> Ask questions and explore in whatever way works for you. In Paper2Learn, you can use the suggested tools or change them. You don't need to try everything. The timer keeps running while you switch tabs.
+>
+> When time is up, come back, finish the learning step, and close the learning page and notes. You'll answer the original four questions again, then four new questions applying what you learned.
+>
+> After that, give six quick ratings, tick the features you used, and tell us what helped or got in the way. Be honest—confusing parts and things you disliked are especially useful.
+>
+> Then repeat with the other paper and approach. Finally, tell us which approach you'd choose again and why. You can skip a question or stop anytime; if something breaks, just tell us.
+
+For the recording, `--demo` separates rehearsal data but still uses the real quiz bank. Use placeholder questions in a temporary `--config` copy, or crop/blur quiz text. Keep the ten-minute timer visible and cut the waiting time out of the video. The video can be shared normally; the localhost study address only works on the study computer or through screen sharing.
 
 ## Data, recovery, export
 
@@ -130,6 +162,18 @@ Exports include:
 - `summary.json`: by-paper/by-condition descriptives for repeated-question gains and separate application scores, and each participant's Paper2Learn-minus-baseline gain contrast, with missing data preserved. No p-values or fabricated results.
 
 Export baseline metadata/metrics with `backend/.venv/bin/python evaluation/human/baseline.py --export evaluation/human/exports/baseline.json`. Add `--mock` for the default rehearsal folder or `--data-dir` for a custom baseline folder. Baseline export omits conversations, learner backgrounds, and PDFs. Use `backend/export_data.py` for Paper2Learn metrics. Link by condition plus app session ID, not ID alone. Keep raw free text/chats private and honor quotation permission. Feature usage in the study is self-reported, not an automatic interaction trace.
+
+To include Paper2Learn's tool selections in the study export, run from the repository root after the sessions:
+
+```sh
+mkdir -p evaluation/human/exports
+(cd backend && .venv/bin/python export_data.py ../evaluation/human/exports/paper2learn.json)
+python3 evaluation/human/server.py export --output evaluation/human/exports --paper2learn-export evaluation/human/exports/paper2learn.json
+```
+
+Use the same `PAPER2LEARN_DATA_DIR` environment setting as the app if it was customized. The backend export runs from `backend/`, as `dev.sh` does, so relative data paths resolve consistently. Add the study's `--data-dir` when needed. The join matches only Paper2Learn-condition records by `app_session_id`; baseline sessions are never enriched from this file. Missing/legacy preferences remain missing. The summary records match counts and export provenance.
+
+Joined CSV fields are `paper2learn_initial_tools`, `paper2learn_final_tools`, `paper2learn_theme`, and `paper2learn_preference_changes`; raw records include `paper2learn_preferences`. Tool lists use the app IDs (`visual`, `quiz`, `equation`, `picture`, `primer`, `linkup`); the survey calls the first two `visuals` and `practice_quiz`. These selections show available tools, not actual usage. The preference-change count includes color edits and is not a detailed interaction log. Keep the self-reported feature-use answers as a separate measure.
 
 ## Analysis limits
 

@@ -1,6 +1,6 @@
 {
   "title": "Paper2Learn learning study",
-  "version": "pilot-2026-12-08-cs-chat-baseline-v4-draft",
+  "version": "pilot-2026-12-08-cs-chat-baseline-v5-draft",
   "learning_seconds": 600,
   "assignments": {
     "P01": [
@@ -475,7 +475,7 @@
     "paper2learn": {
       "label": "Paper2Learn",
       "base_url": "http://127.0.0.1:5173",
-      "description": "Full Paper2Learn with its guide, glossary, chat, visualizations, and practice quizzes."
+      "description": "Paper2Learn with its guide, glossary, chat, PDF, and personalized tools: visuals, practice quizzes, equations, big pictures, primers, and Linkup. Learners can change their tools."
     }
   }
 }

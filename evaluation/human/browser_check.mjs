@@ -123,21 +123,42 @@ try {
     }
     await expect(page.locator('#most_helpful')).toBeVisible();
     for (const key of ['confidence', 'clarity', 'ease', 'enjoyment', 'reuse']) await page.locator(`input[name="${key}"][value="4"]`).check();
-    const helpful = condition === 'baseline' ? 'chat' : 'visuals';
-    if (condition === 'baseline') await expect(page.locator('input[name=features][value=visuals]')).toHaveCount(0);
-    await page.locator(`input[name=features][value=${helpful}]`).check();
+    const backgroundFit = condition === 'baseline' ? 2 : 5;
+    await page.locator(`input[name="background_fit"][value="${backgroundFit}"]`).check();
+    const newFeatures = ['equation', 'picture', 'primer', 'linkup'];
+    const helpful = condition === 'baseline' ? 'chat' : 'primer';
+    if (condition === 'baseline') {
+      await expect(page.locator('input[name=features]')).toHaveCount(2);
+      for (const feature of ['visuals', ...newFeatures]) {
+        await expect(page.locator(`input[name=features][value=${feature}]`)).toHaveCount(0);
+        await expect(page.locator(`#most_helpful option[value=${feature}]`)).toHaveCount(0);
+      }
+      await page.locator('input[name=features][value=chat]').check();
+    } else {
+      for (const feature of newFeatures) {
+        await expect(page.locator(`#most_helpful option[value=${feature}]`)).toBeDisabled();
+        await page.locator(`input[name=features][value=${feature}]`).check();
+        await expect(page.locator(`#most_helpful option[value=${feature}]`)).toBeEnabled();
+      }
+    }
     await page.locator('#most_helpful').selectOption(helpful);
+    await page.reload();
+    await expect(page.locator(`input[name="background_fit"][value="${backgroundFit}"]`)).toBeChecked();
+    await expect(page.locator('#most_helpful')).toHaveValue(helpful);
+    if (condition === 'paper2learn') for (const feature of newFeatures) await expect(page.locator(`input[name=features][value=${feature}]`)).toBeChecked();
     await page.locator('#confusing').fill('Automated rehearsal only; not human feedback.');
     // Network failure must leave selected ratings and feedback intact for retry.
     await page.route('**/api/advance', route => route.abort(), { times: 1 });
     await page.locator('button[type=submit]').click();
     await expect(page.locator('#form-error')).toBeVisible();
     await expect(page.locator('#confusing')).toHaveValue('Automated rehearsal only; not human feedback.');
-    if (snapshots && paper.id === config.papers[0].id) {
-      await page.screenshot({ path: join(snapshots, 'study-survey.png'), fullPage: true });
+    await expect(page.locator(`input[name="background_fit"][value="${backgroundFit}"]`)).toBeChecked();
+    if (snapshots) {
+      const suffix = condition === 'baseline' ? '-baseline' : '';
+      await page.screenshot({ path: join(snapshots, `study-survey${suffix}.png`), fullPage: true });
       await page.setViewportSize({ width: 390, height: 844 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Mobile horizontal overflow');
-      await page.screenshot({ path: join(snapshots, 'study-mobile.png'), fullPage: true });
+      await page.screenshot({ path: join(snapshots, `study-mobile${suffix}.png`), fullPage: true });
       await page.setViewportSize({ width: 1280, height: 900 });
     }
     await page.locator('button[type=submit]').click();
@@ -173,18 +194,28 @@ try {
   assert.equal(summary.paper_sessions_with_paired_scores, 2);
   for (const paper of config.papers) {
     assert.equal(summary.papers[paper.id].paired_scores[0].gain_points, 4);
+    const condition = config.assignments.P01.find(a => a.paper_id === paper.id).condition;
+    for (const key of ['confidence', 'clarity', 'ease', 'enjoyment', 'reuse', 'background_fit']) {
+      const expected = key === 'background_fit' ? (condition === 'baseline' ? 2 : 5) : 4;
+      assert.equal(summary.by_paper_condition[paper.id][condition].ratings[key].mean, expected);
+      assert.equal(summary.by_paper_condition[paper.id][condition].ratings[key].n, 1);
+    }
     if (paper.application_questions?.length) {
       assert.equal(summary.papers[paper.id].application_score.mean, 2);
-      const condition = config.assignments.P01.find(a => a.paper_id === paper.id).condition;
       assert.equal(summary.by_paper_condition[paper.id][condition].application_score.mean, 2);
     }
   }
   assert.equal(summary.participant_contrasts[0].gain_difference_points, 0);
+  assert.equal(summary.participant_contrasts[0].rating_differences.background_fit, 3);
   const exportedRaw = JSON.parse(readFileSync(join(temporary, 'export/raw.json'), 'utf8'));
   const complete = exportedRaw.sessions.find(s => s.participant_id === 'P01');
   assert.deepEqual(complete.papers.map(p => p.condition), ['baseline', 'paper2learn']);
   for (const block of complete.papers) {
     const paper = config.papers.find(p => p.id === block.paper_id);
+    const feedback = block.survey.response;
+    assert.equal(feedback.background_fit, block.condition === 'baseline' ? 2 : 5);
+    assert.deepEqual(feedback.features, block.condition === 'baseline' ? ['chat'] : ['equation', 'picture', 'primer', 'linkup']);
+    assert.equal(feedback.most_helpful, block.condition === 'baseline' ? 'chat' : 'primer');
     assert.equal(block.assessment_scores.post.total, 4, 'Fresh items contaminated repeated score');
     if (paper.application_questions?.length) {
       assert.equal(block.assessment_scores.application.score, 2);

@@ -24,8 +24,8 @@ from urllib.parse import parse_qs, urlsplit
 
 
 HERE = Path(__file__).resolve().parent
-RATINGS = ("confidence", "clarity", "ease", "enjoyment", "reuse")
-FEATURES = ("guide", "chat", "glossary", "visuals", "practice_quiz", "paper")
+RATINGS = ("confidence", "clarity", "ease", "enjoyment", "reuse", "background_fit")
+FEATURES = ("guide", "chat", "glossary", "visuals", "practice_quiz", "equation", "picture", "primer", "linkup", "paper")
 CONDITIONS = ("baseline", "paper2learn")
 STAGES = ("paper_intro", "pre", "ready", "learning", "learning_notes", "post", "application", "survey")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -539,7 +539,51 @@ def group_summary(group):
     }
 
 
-def export_data(data_dir, output_dir, include_demo=False):
+def read_paper2learn_export(path):
+    """Read only the preference fields needed to link the separate app export."""
+    if path is None:
+        return {}, None
+    path = Path(path)
+    contents = path.read_bytes()
+    try:
+        source = object_value(json.loads(contents), "Paper2Learn export")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise StudyError("Paper2Learn export must be a JSON file from backend/export_data.py.") from None
+    sessions = source.get("sessions")
+    if not isinstance(sessions, list):
+        raise StudyError("Paper2Learn export requires a sessions list.")
+    indexed = {}
+    for session in sessions:
+        object_value(session, "Paper2Learn session")
+        session_id = session.get("session_id")
+        if not isinstance(session_id, str) or not session_id or session_id in indexed:
+            raise StudyError("Paper2Learn export requires unique, nonempty session_id values.")
+        mock = session.get("mock")
+        if mock is not None and type(mock) is not bool:
+            raise StudyError("Paper2Learn session mock must be a boolean when supplied.")
+        preferences = session.get("tools")
+        if preferences is not None:
+            object_value(preferences, "Paper2Learn tools")
+            clean = {}
+            for key in ("initial", "final"):
+                value = preferences.get(key)
+                if (not isinstance(value, list)
+                        or any(not isinstance(tool, str) or not tool or len(tool) > 80 for tool in value)
+                        or len(value) != len(set(value))):
+                    raise StudyError(f"Paper2Learn tools.{key} must be a list of unique tool IDs.")
+                clean[key] = value
+            theme = preferences.get("theme")
+            changes = preferences.get("changes")
+            if not isinstance(theme, str) or not theme or len(theme) > 80:
+                raise StudyError("Paper2Learn tools.theme must be a nonempty name.")
+            if type(changes) is not int or changes < 0:
+                raise StudyError("Paper2Learn tools.changes must be a nonnegative integer.")
+            preferences = {**clean, "theme": theme, "changes": changes}
+        indexed[session_id] = {"mock": mock, "preferences": preferences}
+    return indexed, {"filename": path.name, "sha256": hashlib.sha256(contents).hexdigest()}
+
+
+def export_data(data_dir, output_dir, include_demo=False, paper2learn_export=None):
     db = Path(data_dir) / "study.sqlite3"
     if not db.exists():
         raise StudyError(f"No study database at {db}.")
@@ -551,6 +595,9 @@ def export_data(data_dir, output_dir, include_demo=False):
         stored = conn.execute("SELECT state, config FROM sessions ORDER BY participant_id").fetchall()
         plan_row = conn.execute("SELECT value FROM metadata WHERE key='planned_config'").fetchone()
         planned_config = json.loads(plan_row[0]) if plan_row else (json.loads(stored[0][1]) if stored else None)
+    app_sessions, app_source = read_paper2learn_export(paper2learn_export)
+    linked_ids, unmatched_ids, unavailable_ids = set(), set(), set()
+    matched_blocks = 0
     runs, rows = [], []
     paper_groups = {}
     for raw, raw_config in stored:
@@ -569,6 +616,22 @@ def export_data(data_dir, output_dir, include_demo=False):
             survey = block.get("survey", {}).get("response", {})
             intro = block.get("paper_intro", {}).get("response", {})
             learning = block.get("learning", {})
+            app_session_id = block.get("ready", {}).get("response", {}).get("app_session_id")
+            preferences = None
+            if app_source is not None and block["condition"] == "paper2learn" and app_session_id:
+                linked_ids.add(app_session_id)
+                app_session = app_sessions.get(app_session_id)
+                if app_session is None:
+                    unmatched_ids.add(app_session_id)
+                else:
+                    if not demo and app_session["mock"] is True:
+                        raise StudyError("A real study cannot be joined to a mock Paper2Learn session.")
+                    preferences = app_session["preferences"]
+                    if preferences is None:
+                        unavailable_ids.add(app_session_id)
+                    else:
+                        matched_blocks += 1
+            block["paper2learn_preferences"] = preferences
             row = {
                 "participant_id": state["participant_id"], "paper_id": paper["id"],
                 "paper_title": paper["title"], "paper_order": index + 1,
@@ -593,8 +656,12 @@ def export_data(data_dir, output_dir, include_demo=False):
                 "early_reason": learning.get("response", {}).get("early_reason"),
                 "interruptions": block.get("learning_notes", {}).get("response", {}).get(
                     "interruptions", learning.get("response", {}).get("interruptions")),
-                "app_session_id": block.get("ready", {}).get("response", {}).get("app_session_id"),
+                "app_session_id": app_session_id,
                 "app_origin": block.get("ready", {}).get("response", {}).get("app_origin"),
+                "paper2learn_initial_tools": json.dumps(preferences["initial"]) if preferences is not None else None,
+                "paper2learn_final_tools": json.dumps(preferences["final"]) if preferences is not None else None,
+                "paper2learn_theme": preferences["theme"] if preferences is not None else None,
+                "paper2learn_preference_changes": preferences["changes"] if preferences is not None else None,
                 **{key: survey.get(key) for key in RATINGS},
                 "features": ";".join(survey.get("features", [])),
                 "most_helpful": survey.get("most_helpful"),
@@ -617,6 +684,13 @@ def export_data(data_dir, output_dir, include_demo=False):
         "paper_sessions_with_paired_scores": len(valid_rows),
         "interpretation": "Exploratory within-participant pilot comparing Paper2Learn with a basic paper chatbot. Each participant uses each condition on a different paper; paper, prior knowledge, order, and unequal assignment can explain differences. Paper sessions from the same person are correlated. Identical pre/post questions can cause practice effects. Gain uses only the four repeated questions. Post-only application scores are reported separately; they have no pretest and are not learning gains or a correction for pretest exposure. Report individual contrasts descriptively; no causal, general superiority, retention, or significance claim is supported. Skipped items make a total score and paired gain unavailable; explicit 'dont_know' counts as incorrect. Gain contrasts require both completed paper blocks and complete pre/post assessments; rating contrasts require both ratings. Ratings are custom items, not a validated composite scale.",
         "papers": {}, "by_paper_condition": {}, "participant_contrasts": [],
+        "paper2learn_preferences_join": {
+            "source": app_source, "matched_paper_sessions": matched_blocks,
+            "unmatched_session_ids": sorted(unmatched_ids),
+            "preferences_unavailable_session_ids": sorted(unavailable_ids),
+            "unreferenced_export_sessions": len(set(app_sessions) - linked_ids) if app_source is not None else None,
+            "note": "Optional join by linked Paper2Learn session ID, only for the paper2learn condition. Initial/final tools are available selections, not evidence of use. Preference changes include tool and color edits, not a detailed interaction history. Missing or legacy preferences remain null; unreferenced app sessions are not imported.",
+        },
     }
     if planned_config is not None:
         summary["allocation"] = {
@@ -805,6 +879,7 @@ def main(argv=None):
     export.add_argument("--data-dir", type=Path, default=HERE / "data")
     export.add_argument("--output", type=Path)
     export.add_argument("--include-demo", action="store_true")
+    export.add_argument("--paper2learn-export", type=Path, help="Optional backend/export_data.py JSON to link initial/final tool selections")
     listing = commands.add_parser("list", help="List participant progress without exposing response data")
     listing.add_argument("--data-dir", type=Path, default=HERE / "data")
     resume = commands.add_parser("resume", help="Print a local recovery link for one participant")
@@ -837,7 +912,7 @@ def main(argv=None):
             return
         if args.command == "export":
             output = args.output or args.data_dir / "export"
-            summary = export_data(args.data_dir, output, args.include_demo)
+            summary = export_data(args.data_dir, output, args.include_demo, args.paper2learn_export)
             print(f"Exported {summary['participants_enrolled']} participants / {summary['paper_sessions_started']} paper sessions to {output}")
             if summary["demo"]:
                 print("DEMO DATA: exclude from study findings.")

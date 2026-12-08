@@ -358,10 +358,134 @@ class StudyTests(unittest.TestCase):
         self.clock.tick(600)
         state = self.advance(self.advance(self.advance(state)))
         self.assertEqual(state["stage"], "survey")
-        with self.assertRaises(StudyError):
-            self.advance(state, {"features": ["visuals"], "most_helpful": "visuals"})
+        for feature in ("visuals", "equation", "picture", "primer", "linkup"):
+            with self.subTest(feature=feature), self.assertRaises(StudyError):
+                self.advance(state, {"features": [feature], "most_helpful": feature})
         state = self.advance(state, {"features": ["chat"], "most_helpful": "chat"})
         self.assertEqual(state["condition"], "paper2learn")
+
+    def test_new_features_and_background_fit_survive_export_with_separate_contrast(self):
+        state = self.learn(self.start(), "baseline", survey={"background_fit": 2})
+        features = ["equation", "picture", "primer", "linkup"]
+        state = self.learn(state, "paper2learn", survey={
+            "background_fit": 5, "features": features, "most_helpful": "primer"})
+        self.advance(state)
+        summary = export_data(self.folder / "data", self.folder / "export")
+        self.assertEqual(summary["participant_contrasts"][0]["rating_differences"]["background_fit"], 3)
+        self.assertEqual(summary["by_paper_condition"]["b"]["paper2learn"]["ratings"]["background_fit"]["mean"], 5)
+        raw = json.loads((self.folder / "export" / "raw.json").read_text())
+        self.assertEqual(raw["sessions"][0]["papers"][1]["survey"]["response"]["features"], features)
+        with (self.folder / "export" / "sessions.csv").open() as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(rows[1]["background_fit"], "5")
+        self.assertEqual(rows[1]["most_helpful"], "primer")
+        self.assertEqual(rows[1]["features"], ";".join(features))
+
+    def test_background_fit_rejects_bad_values_and_preserves_legacy_missing(self):
+        state = self.advance(self.advance(self.start()))
+        state = self.advance(state, {"app_url": "http://localhost:8768/?session=fit-test"})
+        self.clock.tick(600)
+        state = self.advance(self.advance(self.advance(state)))
+        for value in (0, 6, True, "3"):
+            with self.subTest(value=value), self.assertRaises(StudyError):
+                self.advance(state, {"background_fit": value})
+        state = self.advance(state, {"background_fit": None})
+        state = self.learn(state, "paper2learn", survey={"background_fit": 4})
+        self.advance(state)
+        # An older stored survey does not even have the new field.
+        with self.study.connect() as connection:
+            saved = self.study.load(connection, state["token"])
+            saved["papers"][0]["survey"]["response"].pop("background_fit")
+            connection.execute("UPDATE sessions SET state=? WHERE token=?", (json.dumps(saved), state["token"]))
+        summary = export_data(self.folder / "data", self.folder / "export")
+        self.assertEqual(summary["papers"]["a"]["ratings"]["background_fit"]["n"], 0)
+        self.assertIsNone(summary["participant_contrasts"][0]["rating_differences"]["background_fit"])
+
+    def test_optional_app_export_joins_only_linked_paper2learn_preferences(self):
+        state = self.learn(self.start(), "baseline-id")
+        state = self.learn(state, "p2l-id")
+        self.advance(state)
+        source = self.folder / "app-export.json"
+        preferences = {"initial": ["equation", "quiz"], "final": ["primer", "linkup"], "theme": "green", "changes": 3}
+        source.write_text(json.dumps({"sessions": [
+            {"session_id": "baseline-id", "mock": False, "tools": preferences},
+            {"session_id": "p2l-id", "mock": False, "tools": preferences, "messages": "DO NOT IMPORT CHAT"},
+            {"session_id": "orphan", "mock": False, "tools": preferences},
+        ]}))
+        summary = export_data(self.folder / "data", self.folder / "export", paper2learn_export=source)
+        joined = summary["paper2learn_preferences_join"]
+        self.assertEqual(joined["matched_paper_sessions"], 1)
+        self.assertEqual(joined["unreferenced_export_sessions"], 2)
+        self.assertEqual(joined["source"]["filename"], "app-export.json")
+        self.assertEqual(len(joined["source"]["sha256"]), 64)
+        raw_text = (self.folder / "export" / "raw.json").read_text()
+        raw = json.loads(raw_text)["sessions"][0]
+        self.assertIsNone(raw["papers"][0]["paper2learn_preferences"])
+        self.assertEqual(raw["papers"][1]["paper2learn_preferences"], preferences)
+        self.assertNotIn("DO NOT IMPORT CHAT", raw_text)
+        with (self.folder / "export" / "sessions.csv").open() as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(rows[0]["paper2learn_initial_tools"], "")
+        self.assertEqual(json.loads(rows[1]["paper2learn_initial_tools"]), preferences["initial"])
+        self.assertEqual(json.loads(rows[1]["paper2learn_final_tools"]), preferences["final"])
+        self.assertEqual(rows[1]["paper2learn_preference_changes"], "3")
+        self.assertEqual(summary["papers"]["b"]["gain_points"]["mean"], 4)
+
+    def test_app_export_missing_legacy_and_empty_preferences_are_distinct(self):
+        state = self.learn(self.start(), "baseline-id")
+        state = self.learn(state, "p2l-id")
+        self.advance(state)
+        source = self.folder / "app-export.json"
+        missing = export_data(self.folder / "data", self.folder / "without-app")
+        self.assertIsNone(missing["paper2learn_preferences_join"]["source"])
+        for sessions, expected_key in (([], "unmatched_session_ids"),
+                                       ([{"session_id": "p2l-id", "tools": None}], "preferences_unavailable_session_ids")):
+            source.write_text(json.dumps({"sessions": sessions}))
+            summary = export_data(self.folder / "data", self.folder / "export", paper2learn_export=source)
+            self.assertEqual(summary["paper2learn_preferences_join"][expected_key], ["p2l-id"])
+            self.assertEqual(summary["paper2learn_preferences_join"]["matched_paper_sessions"], 0)
+            raw = json.loads((self.folder / "export" / "raw.json").read_text())
+            self.assertIsNone(raw["sessions"][0]["papers"][1]["paper2learn_preferences"])
+        source.write_text(json.dumps({"sessions": [{"session_id": "p2l-id", "tools": {
+            "initial": [], "final": [], "theme": "blue", "changes": 0}}]}))
+        export_data(self.folder / "data", self.folder / "export", paper2learn_export=source)
+        with (self.folder / "export" / "sessions.csv").open() as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(rows[1]["paper2learn_initial_tools"], "[]")
+        self.assertEqual(rows[1]["paper2learn_preference_changes"], "0")
+
+    def test_app_export_rejects_ambiguous_ids_bad_preferences_and_mock_mismatch(self):
+        state = self.learn(self.start(), "baseline-id")
+        self.learn(state, "p2l-id")
+        source = self.folder / "app-export.json"
+        preferences = {"initial": ["visual"], "final": ["visual"], "theme": "blue", "changes": 0}
+        for payload in (
+            {"sessions": [{"session_id": "p2l-id"}, {"session_id": "p2l-id"}]},
+            {"sessions": [{"session_id": "p2l-id", "tools": {**preferences, "changes": True}}]},
+            {"sessions": [{"session_id": "p2l-id", "tools": {**preferences, "initial": ["visual", "visual"]}}]},
+            {"sessions": [{"session_id": "p2l-id", "mock": True, "tools": preferences}]},
+        ):
+            source.write_text(json.dumps(payload))
+            with self.subTest(payload=payload), self.assertRaises(StudyError):
+                export_data(self.folder / "data", self.folder / "export", paper2learn_export=source)
+
+    def test_demo_study_can_join_real_or_mock_learning_app_preferences(self):
+        demo_dir = self.folder / "demo"
+        self.study = Study(config(), demo_dir, demo=True, clock=self.clock)
+        state = self.learn(self.start(), "baseline-id")
+        state = self.learn(state, "p2l-id")
+        self.advance(state)
+        source = self.folder / "app-export.json"
+        preferences = {"initial": ["visual"], "final": ["primer"], "theme": "blue", "changes": 1}
+        for mock in (False, True):
+            source.write_text(json.dumps({"sessions": [
+                {"session_id": "p2l-id", "mock": mock, "tools": preferences}]}))
+            with self.subTest(mock=mock):
+                summary = export_data(demo_dir, self.folder / "export", include_demo=True, paper2learn_export=source)
+                self.assertTrue(summary["demo"])
+                self.assertEqual(summary["paper2learn_preferences_join"]["matched_paper_sessions"], 1)
+                raw = json.loads((self.folder / "export" / "raw.json").read_text())
+                self.assertEqual(raw["sessions"][0]["papers"][1]["paper2learn_preferences"], preferences)
 
     def test_condition_summaries_and_cross_paper_contrasts_preserve_missing(self):
         state = self.learn(self.start(), "baseline",

@@ -25,7 +25,7 @@ With learning tools, the paper, and notes closed, answer the same four questions
 
 The repeated-question change is scored out of four; the application score is separately scored out of four and has no pretest. New application questions do not eliminate the influence of having seen the prequiz. The complete study now has 24 quiz responses per participant: (4 pre + 4 repeated post + 4 new application) × 2 papers. Allow about 45–55 minutes overall.
 
-Then answer the same five software-feedback questions for either learning approach. The interface names the approach just used.
+Then answer the same six feedback questions for either learning approach. The interface names the approach just used. The intro is written as a friendly request for feedback from people we know; there is no need to read a formal script aloud.
 
 | Question | Scale |
 | --- | --- |
@@ -34,10 +34,11 @@ Then answer the same five software-feedback questions for either learning approa
 | How easy was it to find the information you needed? | 1 Very difficult; 2 Somewhat difficult; 3 Neither difficult nor easy; 4 Somewhat easy; 5 Very easy |
 | How enjoyable was this experience? | 1 Not at all enjoyable; 2 Slightly enjoyable; 3 Moderately enjoyable; 4 Very enjoyable; 5 Extremely enjoyable |
 | How likely are you to use this learning approach for another unfamiliar paper? | 1 Very unlikely; 2 Somewhat unlikely; 3 Neither likely nor unlikely; 4 Somewhat likely; 5 Very likely |
+| How well did this learning approach match your background? | 1 Not at all well; 2 Slightly well; 3 Moderately well; 4 Very well; 5 Extremely well |
 
 The interface labels intermediate choices. Each rating can be skipped / left unanswered if unable to judge. Missing is not neutral or zero.
 
-- “Which features did you use?” For the paper chatbot: Conversation with the chatbot, Original paper / PDF. For Paper2Learn: Paper guide, Conversation with the chatbot, Glossary, Visualizations, Practice quizzes, Original paper / PDF. Select any or none.
+- “Which features did you use?” For the paper chatbot: Conversation with the chatbot, Original paper / PDF. For Paper2Learn: Paper guide, Conversation with the chatbot, Glossary, Visualizations, Practice quizzes, Equations, Big picture, Primers, Linkup, Original paper / PDF. Select any or none; a tool can be available without being used.
 - “Which feature helped you most?” A used feature or “None / not sure.” This is perceived usefulness, not evidence of a feature's causal learning contribution.
 - “Was anything confusing or possibly incorrect? Give an example.” Optional free text; reported errors need source checking.
 - “What would you change about this learning approach?” Optional free text, with identical wording for both approaches.
@@ -53,5 +54,7 @@ All three are optional. Preference is self-reported and can depend on the differ
 ## Facilitator observations
 
 Record interruptions and an explanation for ending learning early. Note concrete errors, waiting, navigation trouble, help provided, and recovery. Separate observed behavior from inferred feelings. Honor the quotation preference before using a comment in a presentation.
+
+Leave personalization enabled and let people change their tools. Join the Paper2Learn export to the study export by the linked app session ID to record initial/final available tools, final theme, and preference-change count. These describe availability/preferences, not which tools a person actually used; the count includes both tool and color edits. The survey collects perceived usage and usefulness separately.
 
 The app's existing clarity/enjoyment feedback form is separate. Use this instrument for the study rather than asking participants to complete duplicate forms.

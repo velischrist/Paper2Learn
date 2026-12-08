@@ -87,6 +87,8 @@ The user approved keeping four repeated pre/post questions and adding fresh appl
 
 The user subsequently authorized committing and pushing the evaluation work to their `edward` branch after verifying that Paper2Learn runs both independently and alongside the optional study flow. This supersedes the earlier request to leave these changes uncommitted. Normal app use must not depend on the study server.
 
+On December 8, after pulling the new learning tools, the user approved updating the human survey to include Equations, Big picture, Primers, and Linkup in feature-use and most-helpful choices, and adding the shared rating “How well did this learning approach match your background?” Keep the assessment questions unchanged and personalization enabled. Record initial and final available-tool selections from the existing Paper2Learn export, separately from self-reported feature use. The user authorized pushing this focused update and merging it into `main` without squashing the team's shared history. Participants are people the team knows: use a friendly, brief introduction and a short reference walkthrough, with clear instructions and simple data-use/skip/stop choices.
+
 ---
 
 Saved from the project description supplied by the user on November 3, 2026. This file is the durable reference for the project's purpose and goals; update it when the user explicitly changes those goals.
