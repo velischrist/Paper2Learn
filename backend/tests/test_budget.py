@@ -481,3 +481,54 @@ def test_endpoint_output_limit_and_budget_are_applied_before_send(monkeypatch):
     with pytest.raises(budget.BudgetExceeded):
         model.invoke("another message")
     assert len(sent) == 1
+
+
+def test_json_schema_requests_skip_endpoints_without_structured_outputs(monkeypatch):
+    # Equal prices, so without the check the alphabetically first endpoint would be
+    # pinned, and OpenRouter answers "No endpoints found that can handle the
+    # requested parameters". This happened with Amazon Bedrock for Claude Sonnet 5.5.
+    json_mode_only = ["max_tokens", "tools", "response_format"]
+    monkeypatch.setattr(budget, "model_prices", lambda model: [
+        budget.parse_price(endpoint(tag="amazon-bedrock", supported_parameters=json_mode_only)),
+        budget.parse_price(endpoint(tag="google-vertex/global")),
+    ])
+    schema = {"response_format": {"type": "json_schema", "json_schema": {"schema": {}}}}
+    _, guarded = budget.prepare_request(
+        [{"role": "user", "content": "hello"}], {"model": "test/model", "max_tokens": 100, **schema})
+    assert guarded["provider"]["only"] == ["google-vertex/global"]
+
+    # Requests without a schema may still use the cheaper-sorting endpoint.
+    _, plain = budget.prepare_request(
+        [{"role": "user", "content": "hello"}], {"model": "test/model", "max_tokens": 100})
+    assert plain["provider"]["only"] == ["amazon-bedrock"]
+
+
+def test_json_schema_request_without_any_structured_endpoint_is_not_sent(monkeypatch):
+    monkeypatch.setattr(budget, "model_prices", lambda model: [budget.parse_price(
+        endpoint(supported_parameters=["max_tokens", "response_format"]))])
+    with pytest.raises(budget.BudgetConfigError, match="required parameters"):
+        budget.prepare_request([{"role": "user", "content": "hello"}], {
+            "model": "test/model", "max_tokens": 100,
+            "response_format": {"type": "json_schema", "json_schema": {"schema": {}}}})
+    assert budget.status()["call_count"] == 0
+
+
+@pytest.mark.parametrize("http_status, held", [(404, False), (401, False), (429, False), (500, True), (503, True)])
+def test_refused_requests_release_their_reservation_and_server_errors_keep_it(monkeypatch, http_status, held):
+    """A refusal comes before any model runs, so nothing can be billed; a 5xx might."""
+    monkeypatch.setattr(budget, "model_prices", lambda model: [budget.parse_price(endpoint())])
+
+    def transport(request):
+        return httpx.Response(http_status, json={"error": {"message": "Refused", "code": http_status}})
+
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        sdk = OpenRouter(api_key="test-key", client=client)
+        model = models.BudgetedChatOpenRouter(model="test/model", max_tokens=32000,
+                                             client=sdk, openrouter_api_key="test-key", disable_streaming=True)
+        with pytest.raises(Exception):
+            model.invoke("hello")
+    status = budget.status()
+    assert (status["reserved_usd"] > 0) is held
+    assert status["spent_usd"] == 0
+    assert (status["uncertain_calls"] == 1) is held
+    assert not status["blocked"]

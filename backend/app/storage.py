@@ -1,14 +1,21 @@
 """SQLite records and local PDF files."""
 
 import json
+import logging
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
+from pydantic import BaseModel, ValidationError
+
+from . import tools
 from .models import BACKEND_DIR
+
+logger = logging.getLogger(__name__)
 from .schemas import (
     MAX_QUIZ_ATTEMPTS,
     Feedback,
@@ -18,12 +25,16 @@ from .schemas import (
     MessageContextRef,
     Paper,
     Passage,
+    Preferences,
+    PreferencesUpdate,
+    PublicArtifact,
     PublicQuiz,
     PublicVisual,
     Quiz,
     QuizAttempt,
     QuizQuestion,
     SessionView,
+    TOOL_IDS,
     Visual,
 )
 
@@ -95,6 +106,7 @@ SESSION_COLUMNS = {
     "chat_status": "TEXT NOT NULL DEFAULT 'idle'",
     "chat_error": "TEXT",
     "checkpoint_id": "TEXT",  # Where the next teacher turn continues from.
+    "preferences": "TEXT",  # The learner's tools and color, as Preferences JSON.
 }
 MESSAGE_COLUMNS = {"context": "TEXT"}
 
@@ -214,6 +226,36 @@ def _public_quiz(row: sqlite3.Row, attempts: dict[str, list[QuizAttempt]]) -> Pu
     return Quiz.model_validate_json(row["data"]).to_public(attempts, row["message_id"])
 
 
+BUILT_IN_KINDS = ("visual", "quiz")
+
+
+def _public_artifact(row: sqlite3.Row) -> PublicArtifact | None:
+    """A plug-in tool's artifact, as its tool lets the browser see it.
+
+    None if no registered tool makes this kind any more, or if the saved artifact no
+    longer fits its tool's schema because the tool has changed since it was made. One
+    outdated artifact must not stop the rest of the session from loading.
+    """
+    kind = tools.by_name(row["kind"])
+    if kind is None:
+        return None
+    try:
+        artifact = kind.model.model_validate_json(row["data"])
+    except ValidationError as exc:
+        logger.warning(
+            "Skipping %s artifact %s, saved in an older format: %s",
+            row["kind"], row["id"], exc.errors()[0]["msg"],
+        )
+        return None
+    return PublicArtifact(
+        kind=kind.name,
+        id=row["id"],
+        title=artifact.title,
+        message_id=row["message_id"],
+        data=kind.public(artifact),
+    )
+
+
 def get_session(session_id: str) -> SessionView | None:
     with connect() as db:
         db.execute("BEGIN")  # One snapshot, so a reply can't land between the reads.
@@ -239,6 +281,9 @@ def get_session(session_id: str) -> SessionView | None:
     if row is None:
         return None
     attempts_by_quiz = dict(attempts)
+    plugin_artifacts = [
+        _public_artifact(a) for a in artifacts if a["kind"] not in BUILT_IN_KINDS
+    ]
     return SessionView(
         id=row["id"],
         status=row["status"],
@@ -267,7 +312,9 @@ def get_session(session_id: str) -> SessionView | None:
             for a in artifacts
             if a["kind"] == "quiz"
         ],
+        artifacts=[artifact for artifact in plugin_artifacts if artifact],
         feedback=Feedback(**dict(feedback)) if feedback else None,
+        preferences=_preferences(row),
     )
 
 
@@ -296,13 +343,60 @@ def restart_session(session_id: str, mock: bool) -> bool:
 
 # Results land only on work still in progress. A process that outlives a restart
 # must not overwrite the session's interrupted state or a newer retry.
-def save_guide(session_id: str, guide: Guide) -> None:
+def save_guide(session_id: str, guide: Guide, preferences: Preferences | None = None) -> None:
+    """A session becomes ready with its guide and its tools together."""
     with connect() as db:
         db.execute(
-            "UPDATE sessions SET status = 'ready', guide = ? "
+            "UPDATE sessions SET status = 'ready', guide = ?, preferences = ? "
             "WHERE id = ? AND status = 'preparing'",
-            (guide.model_dump_json(), session_id),
+            (guide.model_dump_json(), preferences and preferences.model_dump_json(), session_id),
         )
+
+
+# Sessions from before personalizing, or still preparing, show every tool.
+ALL_TOOLS = Preferences(tools=list(TOOL_IDS), initial_tools=list(TOOL_IDS))
+
+
+def _preferences(row: sqlite3.Row) -> Preferences:
+    return Preferences.model_validate_json(row["preferences"]) if row["preferences"] else ALL_TOOLS
+
+
+def _ordered(enabled: list[str], first_choice: list[str]) -> list[str]:
+    """The first choice's order (best fit first), then any others in tab order."""
+    rank: dict[str, int] = {}
+    for tool in [*first_choice, *TOOL_IDS]:
+        rank.setdefault(tool, len(rank))
+    return sorted(set(enabled), key=rank.__getitem__)
+
+
+def _change_preferences(session_id: str, change) -> Preferences | None:
+    """Read, change and save under one write lock, so concurrent changes don't clash."""
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT preferences FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        if row is None:
+            return None
+        current = _preferences(row)
+        updated = change(current)
+        if updated != current:
+            db.execute(
+                "UPDATE sessions SET preferences = ? WHERE id = ?",
+                (updated.model_dump_json(), session_id),
+            )
+        return updated
+
+
+def update_preferences(session_id: str, update: PreferencesUpdate) -> Preferences | None:
+    """The learner changes their tools or color. Their artifacts are kept either way."""
+
+    def change(current: Preferences) -> Preferences:
+        tools = current.tools if update.tools is None else _ordered(update.tools, current.initial_tools)
+        theme = update.theme or current.theme
+        if tools == current.tools and theme == current.theme:
+            return current
+        return current.model_copy(update={"tools": tools, "theme": theme, "changes": current.changes + 1})
+
+    return _change_preferences(session_id, change)
 
 
 def fail_session(session_id: str, error: str) -> None:
@@ -432,8 +526,16 @@ def fail_chat(session_id: str, error: str) -> None:
         )
 
 
-def save_artifact(session_id: str, artifact: Visual | Quiz) -> None:
-    kind = "visual" if isinstance(artifact, Visual) else "quiz"
+def save_artifact(session_id: str, artifact: BaseModel) -> None:
+    """Save a visual, a quiz, or a plug-in tool's artifact (see app/tools)."""
+    if isinstance(artifact, Visual):
+        kind = "visual"
+    elif isinstance(artifact, Quiz):
+        kind = "quiz"
+    elif plugin := tools.for_artifact(artifact):
+        kind = plugin.name
+    else:
+        raise TypeError(f"No registered tool makes {type(artifact).__name__} artifacts.")
     with connect() as db:
         db.execute(
             "INSERT INTO artifacts (id, session_id, kind, data) VALUES (?, ?, ?, ?)",
@@ -444,10 +546,52 @@ def save_artifact(session_id: str, artifact: Visual | Quiz) -> None:
 def clear_unattached_artifacts(session_id: str) -> None:
     """Drop artifacts left by a failed turn, so a retry doesn't double them."""
     with connect() as db:
+        dropped = [
+            row["id"]
+            for row in db.execute(
+                "SELECT id FROM artifacts WHERE session_id = ? AND message_id IS NULL",
+                (session_id,),
+            )
+        ]
         db.execute(
             "DELETE FROM artifacts WHERE session_id = ? AND message_id IS NULL",
             (session_id,),
         )
+    for artifact_id in dropped:
+        if path := artifact_file(session_id, artifact_id):
+            path.unlink(missing_ok=True)
+
+
+# Binary files that belong to an artifact, such as a big picture's painting. They're
+# kept out of the artifact's JSON, which the browser polls every second.
+SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+FILE_TYPES = {"webp": "image/webp", "png": "image/png", "jpg": "image/jpeg"}
+
+
+def _artifact_dir(session_id: str) -> Path:
+    if not SAFE_ID.match(session_id):
+        raise ValueError("Unsafe session ID.")
+    return data_dir() / "artifacts" / session_id
+
+
+def save_artifact_file(session_id: str, artifact_id: str, data: bytes, extension: str) -> None:
+    """Store an artifact's one file. Save the file before the artifact itself."""
+    if not SAFE_ID.match(artifact_id) or extension not in FILE_TYPES:
+        raise ValueError("Unsafe artifact file name.")
+    directory = _artifact_dir(session_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{artifact_id}.{extension}").write_bytes(data)
+
+
+def artifact_file(session_id: str, artifact_id: str) -> Path | None:
+    """An artifact's file, or None. Never a client-chosen path."""
+    if not SAFE_ID.match(session_id) or not SAFE_ID.match(artifact_id):
+        return None
+    for extension in FILE_TYPES:
+        path = _artifact_dir(session_id) / f"{artifact_id}.{extension}"
+        if path.is_file():
+            return path
+    return None
 
 
 def _artifact_row(
@@ -462,11 +606,13 @@ def _artifact_row(
 
 def get_public_artifact(
     session_id: str, artifact_id: str
-) -> PublicVisual | PublicQuiz | None:
+) -> PublicVisual | PublicQuiz | PublicArtifact | None:
     with connect() as db:
         row = _artifact_row(db, session_id, artifact_id)
         if row is None:
             return None
+        if row["kind"] not in BUILT_IN_KINDS:
+            return _public_artifact(row)
         if row["kind"] == "visual":
             return _visual(row).to_public()
         return _public_quiz(row, _attempts(db, session_id, artifact_id))
@@ -583,11 +729,24 @@ def _export_attempts(db: sqlite3.Connection, session_id: str) -> list[dict]:
     return attempts
 
 
+def _export_tools(row: sqlite3.Row) -> dict | None:
+    """Which tools were picked, which the learner ended with, and how often they changed."""
+    if not row["preferences"]:
+        return None
+    preferences = Preferences.model_validate_json(row["preferences"])
+    return {
+        "initial": preferences.initial_tools,
+        "final": preferences.tools,
+        "theme": preferences.theme,
+        "changes": preferences.changes,
+    }
+
+
 def export_sessions() -> list[dict]:
     """Pilot data for every session. Excludes conversations, backgrounds, and PDFs."""
     with connect() as db:
         rows = db.execute(
-            "SELECT s.id, s.status, s.mock, s.guide, p.page_count FROM sessions s "
+            "SELECT s.id, s.status, s.mock, s.guide, s.preferences, p.page_count FROM sessions s "
             "JOIN papers p ON p.id = s.paper_id ORDER BY s.rowid"
         ).fetchall()
         sessions = []
@@ -617,6 +776,7 @@ def export_sessions() -> list[dict]:
                     "learner_messages": learner_messages,
                     "quiz_attempts": _export_attempts(db, session_id),
                     "feedback": dict(feedback) if feedback else None,
+                    "tools": _export_tools(row),
                     "generations": [
                         {**dict(g), "succeeded": bool(g["succeeded"])}
                         for g in generations

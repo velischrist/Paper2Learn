@@ -10,15 +10,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelRequest, dynamic_prompt
+from langchain.agents.middleware import ModelRequest, ToolCallRequest, dynamic_prompt, wrap_tool_call
 from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.errors import GraphRecursionError
 
-from . import generation, metrics, models, storage
+from . import generation, metrics, models, storage, tools
 from .generation import GenerationError
-from .schemas import Paper, Passage, SessionView
+from .schemas import TOOL_IDS, TOOL_LABELS, Paper, Passage, SessionView
 
 logger = logging.getLogger(__name__)
 PROMPT = (Path(__file__).parent / "prompts" / "teacher.md").read_text()
@@ -163,14 +163,72 @@ def teacher_prompt(request: ModelRequest) -> str:
     summary = "\n".join(f"- {point.text}" for point in guide.summary)
     steps = "\n".join(f"- {node.label}: {node.detail}" for node in guide.argument_nodes)
     results = quiz_results(session)
+    # Each plug-in tool (app/tools) brings its own rule for when to use it.
+    rules = "\n".join(f"- {kind.teacher_rule}" for kind in tools.KINDS)
     return (
         f"{PROMPT}\n"
-        f"Learner's background: {session.background.strip() or 'Not provided.'}\n\n"
+        + (f"Your other tools:\n{rules}\n\n" if rules else "")
+        + learner_tools(session)
+        + f"Learner's background: {session.background.strip() or 'Not provided.'}\n\n"
         f"Paper title: {guide.paper_title}\n\n"
         f"Guide summary:\n{summary}\n\n"
         f"Guide's outline of the argument:\n{steps}"
         + (f"\n\nFinished quiz questions:\n{results}" if results else "")
     )
+
+
+# Only the learner adds tools, in the app; the teacher never turns one on.
+WHERE_TO_ADD = "**Choose tools and color** (the sliders button at the top right)"
+
+
+def tool_names() -> dict[str, str]:
+    """Each learning tool's function name, by tool ID."""
+    return {
+        "visual": create_visualization.name,
+        "quiz": create_quiz.name,
+        **{kind.name: kind.tool.name for kind in tools.KINDS},
+    }
+
+
+def turned_off(session: SessionView) -> list[str]:
+    """The learner's hidden tools. Plug-ins that personalizing doesn't know are always on."""
+    return [tool for tool in TOOL_IDS if tool not in session.preferences.tools]
+
+
+def learner_tools(session: SessionView) -> str:
+    """Which tools this learner has on (app/personalize.py), when not all of them."""
+    off = turned_off(session)
+    if not off:
+        return ""
+    names = tool_names()
+    describe = lambda ids: ", ".join(f"{TOOL_LABELS[tool]} ({names[tool]})" for tool in ids) or "none"
+    on = [tool for tool in TOOL_IDS if tool not in off]
+    return (
+        f"Learning tools this learner has on: {describe(on)}. Turned off: {describe(off)}. "
+        "Never call a tool that is off. If the learner asks for one, say in one sentence that it "
+        f"is turned off and that they can add it with {WHERE_TO_ADD}, then help another way, "
+        "such as in words.\n\n"
+    )
+
+
+@wrap_tool_call
+def only_learner_tools(request: ToolCallRequest, handler):
+    """Refuse a hidden tool even if the model calls it, so nothing is made for it."""
+    session = request.runtime.context.session
+    call = request.tool_call
+    tool_id = {name: tool for tool, name in tool_names().items()}.get(call["name"])
+    if tool_id in turned_off(session):
+        return ToolMessage(
+            content=(
+                f"Not called, on purpose: the learner has turned {TOOL_LABELS[tool_id]} off, so "
+                "nothing was made. This is their choice, not an error or a failure, and retrying "
+                f"won't help. Tell them in one sentence that {TOOL_LABELS[tool_id]} is turned off "
+                f"and that they can add it with {WHERE_TO_ADD}, then help another way."
+            ),
+            tool_call_id=call["id"],
+            name=call["name"],
+        )
+    return handler(request)
 
 
 def clean_citations(text: str, paper: Paper) -> str:
@@ -231,6 +289,23 @@ def contextual_message(session: SessionView, message: str) -> str:
                 )
             questions.append(public)
         content["questions"] = questions
+    elif selected.kind != "argument":
+        # A plug-in tool's artifact. Its tool decides what the teacher may see.
+        kind = tools.by_name(selected.kind)
+        artifact = next(
+            (
+                artifact
+                for artifact in session.artifacts
+                if artifact.kind == selected.kind and artifact.id == selected.id
+            ),
+            None,
+        )
+        if kind is None or artifact is None:
+            raise GenerationError(
+                "The selected item is no longer available. "
+                "Clear the selection and send a new message."
+            )
+        content.update(kind.describe(artifact.data))
     else:
         nodes = session.guide.argument_nodes if session.guide else []
         node = next((node for node in nodes if node.id == selected.id), None)
@@ -261,10 +336,14 @@ def run_turn(
     storage.clear_unattached_artifacts(session.id)
 
     if session.mock or models.mock_enabled():
-        if "quiz" in message.lower():
+        off = turned_off(session)
+        if "quiz" in message.lower() and "quiz" not in off:
             storage.save_artifact(session.id, generation.mock_quiz())
-        if "visual" in message.lower():
+        if "visual" in message.lower() and "visual" not in off:
             storage.save_artifact(session.id, generation.mock_visual())
+        for kind in tools.KINDS:
+            if kind.mock_word in message.lower() and kind.name not in off:
+                storage.save_artifact(session.id, kind.mock(session.id))
         first = paper.passages[0].id
         return f"[MOCK] No model read this. You asked: {message} [{first}]", checkpoint_id
 
@@ -274,8 +353,13 @@ def run_turn(
 
         agent = create_agent(
             models.get_chat_model(),
-            tools=[read_paper_sections, create_visualization, create_quiz],
-            middleware=[teacher_prompt],
+            tools=[
+                read_paper_sections,
+                create_visualization,
+                create_quiz,
+                *(kind.tool for kind in tools.KINDS),
+            ],
+            middleware=[teacher_prompt, only_learner_tools],
             context_schema=TeacherContext,
             checkpointer=saver,
         )

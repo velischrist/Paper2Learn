@@ -55,6 +55,8 @@ For demo readiness on November 5, 2026, the user approved a paper-specific chat 
 
 In subsequent UI feedback, the user requested definition bubbles over hovered terms, glossary navigation that reveals the whole selected entry, Markdown and code-block rendering, and LaTeX equations. The usage badge should show confirmed cumulative spend, with temporary reservations kept separate: all-session spend / cap when capped, and session spend alone when explicitly uncapped. Preserve the active $5 cumulative allowance unless the user changes its configuration.
 
+On December 8, 2026, the user approved four more tools, each a teacher tool that wraps a specialist call: equation breakdowns, painted big pictures with a find-the-piece game, primers on background the paper assumes, and Linkup, a word-grouping game. Each learner starts with 2 to 5 of the six tools, chosen from their background by what they would enjoy and learn from rather than what they already know, and a color theme. The learner can change both at any time; the teacher never turns a tool on. Each tool works on the whole paper unless the learner names a section or idea.
+
 ---
 
 On December 5, 2026, the user clarified that the standalone quiz and visualization comparison in `evals/` must be fully automated. Use programmatic validity/rendering checks and LLM rubric judgments grounded in the source papers, with no human ratings, reference-review approval, or manual evaluation requirement. Screenshots are diagnostic artifacts; the text-only judge does not assess rendered aesthetics. This artifact benchmark is separate from the broader project's user-study goal above.

@@ -3,39 +3,53 @@ import {
   useEffect, useLayoutEffect, useRef, useState,
 } from "react";
 
-const STORAGE_KEY = "paper2learn.glossary.corner";
+// Where the button sits, as fractions of the space it can move in: 0 is the left or
+// top edge, 1 the right or bottom. Fractions keep it in the same relative spot when
+// the panel resizes. Earlier versions saved one of four corners under the old key.
+const STORAGE_KEY = "paper2learn.glossary.position";
+const OLD_STORAGE_KEY = "paper2learn.glossary.corner";
 const MARGIN = 8;
 // Leave a scrollbar lane plus the normal gap, including for overlay scrollbars.
 const RIGHT_MARGIN = MARGIN + 16;
 const GAP = 8;
 const DRAG_THRESHOLD = 6;
-const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
-type Corner = typeof CORNERS[number];
+// Arrow keys move the button this far; with Shift, further.
+const STEP = 24;
+const BIG_STEP = 96;
+type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 type Point = { x: number; y: number };
+const DEFAULT: Point = { x: 1, y: 0 }; // Top right.
 type Gesture = {
   id: number;
   client: Point;
   latest: Point;
   initial: Point;
   current: Point;
-  previous: Corner;
+  previous: Point;
   active: boolean;
   handle: HTMLButtonElement;
   root: HTMLElement;
 };
 
-function readCorner(): Corner {
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+
+function readPosition(): Point {
   try {
-    const value = localStorage.getItem(STORAGE_KEY);
-    if (CORNERS.includes(value as Corner)) return value as Corner;
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+    if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) {
+      return { x: clamp(saved.x, 0, 1), y: clamp(saved.y, 0, 1) };
+    }
+    const corner = localStorage.getItem(OLD_STORAGE_KEY);
+    if (corner?.includes("-")) {
+      return { x: corner.endsWith("left") ? 0 : 1, y: corner.startsWith("top") ? 0 : 1 };
+    }
   } catch { /* Storage is optional. */ }
-  return "top-right";
+  return { ...DEFAULT };
 }
-function saveCorner(corner: Corner) {
-  try { localStorage.setItem(STORAGE_KEY, corner); }
+function savePosition(position: Point) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(position)); }
   catch { /* Moving still works with storage disabled. */ }
 }
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
 export default function useGlossaryPosition(
   rootRef: RefObject<HTMLDivElement>,
@@ -43,8 +57,8 @@ export default function useGlossaryPosition(
   open: boolean,
   onStart: () => void,
 ) {
-  const [saved] = useState(readCorner);
-  const corner = useRef<Corner>(saved);
+  const [saved] = useState(readPosition);
+  const fraction = useRef<Point>(saved);
   const point = useRef<Point>({ x: 0, y: 0 });
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
@@ -75,40 +89,52 @@ export default function useGlossaryPosition(
     };
   }, [rootRef]);
 
-  const nearestCorner = useCallback((position: Point): Corner => {
+  // The quarter of the panel the button is in. The popup lines up with the button's
+  // left edge in the left half and its right edge in the right half.
+  const quarter = useCallback((position: Point): Corner => {
     const g = geometry();
-    if (!g) return corner.current;
+    if (!g) return "top-right";
     const vertical = position.y + g.height / 2 < g.top + g.bounds.height / 2 ? "top" : "bottom";
     const horizontal = position.x < (g.minX + g.maxX) / 2 ? "left" : "right";
     return `${vertical}-${horizontal}`;
   }, [geometry]);
 
+  type Geometry = NonNullable<ReturnType<typeof geometry>>;
+  const toPixels = (g: Geometry, f: Point): Point => ({
+    x: g.minX + f.x * (g.maxX - g.minX),
+    y: g.minY + f.y * (g.maxY - g.minY),
+  });
+  const toFraction = (g: Geometry, p: Point): Point => ({
+    x: g.maxX > g.minX ? clamp((p.x - g.minX) / (g.maxX - g.minX), 0, 1) : fraction.current.x,
+    y: g.maxY > g.minY ? clamp((p.y - g.minY) / (g.maxY - g.minY), 0, 1) : fraction.current.y,
+  });
+
   const layout = useCallback(() => {
     const g = geometry();
     if (!g) return;
     const active = gesture.current?.active ? gesture.current : null;
-    const desired = active?.current ?? {
-      x: corner.current.endsWith("left") ? g.minX : g.maxX,
-      y: corner.current.startsWith("top") ? g.minY : g.maxY,
-    };
+    const desired = active?.current ?? toPixels(g, fraction.current);
     const x = clamp(desired.x, g.minX, g.maxX);
     const y = clamp(desired.y, g.minY, g.maxY);
     point.current = { x, y };
     Object.assign(g.root.style, { left: `${x}px`, top: `${y}px`, right: "auto" });
-    g.root.dataset.corner = corner.current;
+    const anchor = quarter(point.current);
+    g.root.dataset.quarter = anchor;
 
     const panel = panelRef.current;
     if (!panel) return;
     const scrollTop = panel.scrollTop;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    // Every corner has the same reading space. Keep that size while dragging,
-    // avoiding temporary expansion that would clamp an existing scroll position.
+    // Open toward the side with more room, using that side's height. At an edge that's
+    // the whole panel, as before. Keep the size while dragging, so that a temporary
+    // shrink doesn't clamp the reader's scroll position.
+    const spaceBelow = g.top + g.bounds.height - MARGIN - (y + g.height + GAP);
+    const spaceAbove = y - GAP - (g.top + MARGIN);
+    const below = spaceBelow >= spaceAbove;
     panel.style.width = `${Math.max(0, Math.min(25 * rem, g.bounds.width - MARGIN - RIGHT_MARGIN))}px`;
-    panel.style.maxHeight = `${Math.max(0, Math.min(
-      34 * rem, g.bounds.height - 2 * MARGIN - g.height - GAP,
-    ))}px`;
-    const anchor = active ? nearestCorner(point.current) : corner.current;
-    const below = anchor.startsWith("top");
+    if (!active || !panel.style.maxHeight) {
+      panel.style.maxHeight = `${Math.max(0, Math.min(34 * rem, below ? spaceBelow : spaceAbove))}px`;
+    }
     const leftAligned = anchor.endsWith("left");
     const left = clamp(leftAligned ? x : x + g.width - panel.offsetWidth,
       g.left + MARGIN, g.left + g.bounds.width - panel.offsetWidth - RIGHT_MARGIN);
@@ -117,15 +143,17 @@ export default function useGlossaryPosition(
     Object.assign(panel.style, { left: `${left - x}px`, top: `${top - y}px`, right: "auto" });
     panel.dataset.placement = below ? "below" : "above";
     panel.scrollTop = Math.max(0, Math.min(scrollTop, panel.scrollHeight - panel.clientHeight));
-  }, [geometry, nearestCorner, panelRef]);
+  }, [geometry, quarter, panelRef]);
 
   const finish = useCallback((commit: boolean, update = true) => {
     const current = gesture.current;
     if (!current) return;
     gesture.current = null;
     if (current.active) {
-      corner.current = commit ? nearestCorner(point.current) : current.previous;
-      if (commit) saveCorner(corner.current);
+      const g = geometry();
+      // Dropped where it was let go, inside the panel; a cancelled drag goes back.
+      fraction.current = commit && g ? toFraction(g, point.current) : current.previous;
+      if (commit) savePosition(fraction.current);
       suppressHover.current = true;
     }
     if (current.active || !commit) suppressClick.current = true;
@@ -138,14 +166,14 @@ export default function useGlossaryPosition(
       layout();
       if (current.active) {
         const button = current.handle.getBoundingClientRect();
-        // Snapping away from the pointer already counts as leaving the toggle.
-        // Only block the synthetic re-entry caused by removing a shield above it.
+        // Only block the synthetic re-entry caused by removing a shield above the
+        // button. If the pointer is elsewhere, hover works as usual.
         suppressHover.current = current.latest.x >= button.left && current.latest.x <= button.right
           && current.latest.y >= button.top && current.latest.y <= button.bottom;
         setDragging(false);
       }
     }
-  }, [layout, nearestCorner]);
+  }, [geometry, layout]);
 
   useLayoutEffect(() => { layout(); });
   useLayoutEffect(() => {
@@ -234,8 +262,8 @@ export default function useGlossaryPosition(
   const reset = () => {
     finish(false);
     onStart();
-    corner.current = "top-right";
-    saveCorner(corner.current);
+    fraction.current = { ...DEFAULT };
+    savePosition(fraction.current);
     layout();
   };
   const start = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -246,7 +274,7 @@ export default function useGlossaryPosition(
     gesture.current = {
       id: event.pointerId, client: { x: event.clientX, y: event.clientY },
       latest: { x: event.clientX, y: event.clientY },
-      initial: { ...point.current }, current: { ...point.current }, previous: corner.current,
+      initial: { ...point.current }, current: { ...point.current }, previous: { ...fraction.current },
       active: false, handle: event.currentTarget, root: rootRef.current,
     };
     try { event.currentTarget.setPointerCapture(event.pointerId); }
@@ -256,18 +284,20 @@ export default function useGlossaryPosition(
     if (event.key === "Enter" || event.key === " ") suppressClick.current = false;
     if (gesture.current) return;
     if (event.key === "Home") { event.preventDefault(); reset(); return; }
-    const [vertical, horizontal] = corner.current.split("-");
-    const next: Record<string, Corner> = {
-      ArrowLeft: `${vertical}-left` as Corner,
-      ArrowRight: `${vertical}-right` as Corner,
-      ArrowUp: `top-${horizontal}` as Corner,
-      ArrowDown: `bottom-${horizontal}` as Corner,
+    const step = event.shiftKey ? BIG_STEP : STEP;
+    const moves: Record<string, Point> = {
+      ArrowLeft: { x: -step, y: 0 },
+      ArrowRight: { x: step, y: 0 },
+      ArrowUp: { x: 0, y: -step },
+      ArrowDown: { x: 0, y: step },
     };
-    if (!next[event.key]) return;
+    const move = moves[event.key];
+    const g = geometry();
+    if (!move || !g) return;
     event.preventDefault();
     onStart();
-    corner.current = next[event.key];
-    saveCorner(corner.current);
+    fraction.current = toFraction(g, { x: point.current.x + move.x, y: point.current.y + move.y });
+    savePosition(fraction.current);
     layout();
   };
   return {

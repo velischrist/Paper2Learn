@@ -36,7 +36,7 @@ def test_native_task_and_job_contracts_reference_isolation(case, tmp_path):
     for kind in ("quiz", "visual"):
         config = JobConfig.model_validate(read(output / f"{kind}.json"))
         assert len(config.agents) == 2
-        assert config.retry.max_retries == 0 and config.n_concurrent_trials == 1 and config.n_samples == 1
+        assert config.retry.max_retries == 0 and config.n_concurrent_trials == 1 and config.n_attempts == 1
         assert config.verifier.import_path == "evals.harbor:ArtifactVerifier"
         assert config.agents[0].model_name == config.agents[1].model_name
         task = Task(output / "tasks" / kind / case.id)

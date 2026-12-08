@@ -1,6 +1,12 @@
 import { KeyboardEvent, ReactNode, useEffect, useRef } from "react";
 
-export type ArtifactTab = { id: string; title: string; content: ReactNode };
+export type ArtifactTab = {
+  id: string;
+  title: string;
+  content: ReactNode;
+  /** A learning tool's tab, which Delete hides. Its contents are kept. */
+  closable?: boolean;
+};
 
 type Props = {
   tabs: ArtifactTab[];
@@ -9,9 +15,21 @@ type Props = {
   onClose: () => void;
   focused: boolean;
   onToggleFocus: () => void;
+  onHideTab?: (id: string) => void;
+  /** A short message under the tabs, such as the Undo after hiding one. */
+  notice?: ReactNode;
 };
 
-export default function ArtifactPanel({ tabs, active, onSelect, onClose, focused, onToggleFocus }: Props) {
+export default function ArtifactPanel({
+  tabs,
+  active,
+  onSelect,
+  onClose,
+  focused,
+  onToggleFocus,
+  onHideTab,
+  notice,
+}: Props) {
   // A tab mounts when first opened and then stays, so that switching away doesn't
   // reset a running visual, the PDF, or a scroll position.
   const opened = useRef(new Set<string>());
@@ -27,6 +45,11 @@ export default function ArtifactPanel({ tabs, active, onSelect, onClose, focused
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = tabs.findIndex((tab) => tab.id === active);
+    if (event.key === "Delete" && tabs[index]?.closable && onHideTab) {
+      event.preventDefault();
+      onHideTab(tabs[index].id);
+      return;
+    }
     const targets: Record<string, number> = {
       ArrowRight: (index + 1) % tabs.length,
       ArrowLeft: (index - 1 + tabs.length) % tabs.length,
@@ -37,7 +60,7 @@ export default function ArtifactPanel({ tabs, active, onSelect, onClose, focused
     if (target === undefined) return;
     event.preventDefault();
     onSelect(tabs[target].id);
-    (event.currentTarget.children[target] as HTMLElement).focus();
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[target]?.focus();
   };
 
   return (
@@ -56,7 +79,7 @@ export default function ArtifactPanel({ tabs, active, onSelect, onClose, focused
               id={`tab-${tab.id}`}
               className="artifact-tab"
               role="tab"
-              title={tab.title}
+              title={tab.closable && onHideTab ? `${tab.title} (Delete hides this tab)` : tab.title}
               aria-selected={tab.id === active}
               aria-controls={opened.current.has(tab.id) ? `pane-${tab.id}` : undefined}
               tabIndex={tab.id === active ? 0 : -1}
@@ -84,6 +107,7 @@ export default function ArtifactPanel({ tabs, active, onSelect, onClose, focused
         </button>
       </div>
 
+      {notice}
       <div className="artifact-panes">
         {tabs
           .filter((tab) => opened.current.has(tab.id))

@@ -1,6 +1,7 @@
 """Shared OpenRouter model configuration. The API key stays in this process."""
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -8,6 +9,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
+import openrouter
+from langchain_core.messages import BaseMessage
 from langchain_openrouter import ChatOpenRouter
 from pydantic import BaseModel
 
@@ -23,6 +26,25 @@ MAX_OUTPUT_TOKENS = 32000  # Room for a generated visual.
 SPECIALIST_TIMEOUT_SECONDS = 360
 DEFAULT_VISUAL_MODEL = "anthropic/claude-sonnet-5.5"  # Opus took over 3 minutes.
 DEFAULT_QUIZ_MODEL = "anthropic/claude-opus-5.5"
+# Big pictures: a painter, and a vision model that finds each part in the painting.
+DEFAULT_IMAGE_MODEL = "google/gemini-2.5-flash-image"
+DEFAULT_VISION_MODEL = "google/gemini-4-hydrogen"
+IMAGE_TIMEOUT_SECONDS = 180
+VISION_MAX_OUTPUT_TOKENS = 8000  # Boxes are short; this leaves room for reasoning.
+
+
+# OpenRouter answers these before any model runs, so nothing can have been charged:
+# a bad request or key, no credits, no endpoint for the model, or a rate limit.
+# Timeouts and server errors (5xx) may come after a model ran, so they stay held.
+REFUSED_STATUSES = {400, 401, 402, 403, 404, 413, 422, 429}
+
+
+def release_or_hold(call_id: str, exc: Exception) -> None:
+    """After a failed send, free the reservation only if the request was refused."""
+    if getattr(exc, "status_code", None) in REFUSED_STATUSES:
+        budget.settle(call_id, 0)
+    else:
+        budget.mark_uncertain(call_id)
 
 
 class BudgetedChatOpenRouter(ChatOpenRouter):
@@ -48,8 +70,8 @@ class BudgetedChatOpenRouter(ChatOpenRouter):
                 budget.block_unbounded_billing(call_id)
                 raise budget.BudgetConfigError("API calls are paused because BYOK provider billing cannot be bounded by this budget. The full allowance remains reserved; review the budget ledger before continuing.")
             budget.settle(call_id, usage.get("cost"))
-        except Exception:
-            budget.mark_uncertain(call_id)
+        except Exception as exc:
+            release_or_hold(call_id, exc)
             raise
         return self._create_chat_result(response)
 
@@ -98,13 +120,23 @@ def quiz_model_name() -> str:
     return os.getenv("OPENROUTER_QUIZ_MODEL", "").strip() or DEFAULT_QUIZ_MODEL
 
 
+def image_model_name() -> str:
+    return os.getenv("OPENROUTER_IMAGE_MODEL", "").strip() or DEFAULT_IMAGE_MODEL
+
+
+def vision_model_name() -> str:
+    return os.getenv("OPENROUTER_VISION_MODEL", "").strip() or DEFAULT_VISION_MODEL
+
+
 @lru_cache
-def build_model(name: str, timeout_seconds: int, max_retries: int) -> ChatOpenRouter:
+def build_model(
+    name: str, timeout_seconds: int, max_retries: int, max_tokens: int = MAX_OUTPUT_TOKENS
+) -> ChatOpenRouter:
     return BudgetedChatOpenRouter(
         model=name,
         timeout=timeout_seconds * 1000,  # This integration takes milliseconds.
         max_retries=0,
-        max_tokens=MAX_OUTPUT_TOKENS,
+        max_tokens=max_tokens,
         disable_streaming=True,
         app_title="Paper2Learn",
     )
@@ -126,7 +158,10 @@ def parse_json_object(text: str) -> dict:
 
 
 def structured_call(
-    schema: type[BaseModel], messages: list, model_name: str | None = None
+    schema: type[BaseModel],
+    messages: list,
+    model_name: str | None = None,
+    max_tokens: int | None = None,
 ) -> dict:
     """Ask for `schema` and return the raw JSON object, unvalidated.
 
@@ -143,7 +178,11 @@ def structured_call(
         )
         return runnable.invoke(messages)["raw"]
 
-    if model_name:
+    if max_tokens:
+        # A small, bounded call, such as personalizing: reserve only what it can use.
+        timeout = int(os.getenv("OPENROUTER_TIMEOUT_SECONDS", "180"))
+        reply = ask(build_model(model_name or os.environ["OPENROUTER_MODEL"], timeout, 0, max_tokens))
+    elif model_name:
         reply = ask(build_model(model_name, SPECIALIST_TIMEOUT_SECONDS, 0))
     else:
         reply = ask(get_chat_model())
@@ -153,3 +192,46 @@ def structured_call(
         logger.warning("Reply from %s was filtered; using the main model.", model_name)
         reply = ask(get_chat_model())
     return parse_json_object(reply.text)
+
+
+def vision_structured_call(
+    schema: type[BaseModel], messages: list[BaseMessage], model_name: str
+) -> dict:
+    """Like structured_call, for messages that include images (as data URLs).
+
+    No fallback to the main model, which may not read images.
+    """
+    model = build_model(model_name, SPECIALIST_TIMEOUT_SECONDS, 0, VISION_MAX_OUTPUT_TOKENS)
+    runnable = model.with_structured_output(schema, method="json_schema", include_raw=True)
+    return parse_json_object(runnable.invoke(messages)["raw"].text)
+
+
+def image_client() -> openrouter.OpenRouter:
+    return openrouter.OpenRouter(
+        api_key=os.environ["OPENROUTER_API_KEY"], timeout_ms=IMAGE_TIMEOUT_SECONDS * 1000
+    )
+
+
+def generate_image(prompt: str, model_name: str, aspect_ratio: str = "16:9") -> tuple[bytes, str]:
+    """Paint one image. Returns its bytes and media type.
+
+    Guarded like a chat call: reserve the worst case, send to one pinned endpoint,
+    then settle with the reported cost.
+    """
+    call_id, request = budget.prepare_image_request(model_name, prompt, aspect_ratio)
+    try:
+        # The SDK otherwise installs its own retry policy; None disables it.
+        response = image_client().images.generate(**request, retries=None)
+        payload = response if isinstance(response, dict) else response.model_dump(by_alias=True)
+        usage = payload.get("usage") or {}
+        if usage.get("is_byok"):
+            budget.block_unbounded_billing(call_id)
+            raise budget.BudgetConfigError("API calls are paused because BYOK provider billing cannot be bounded by this budget. The full allowance remains reserved; review the budget ledger before continuing.")
+        budget.settle(call_id, usage.get("cost"))
+    except Exception as exc:
+        release_or_hold(call_id, exc)
+        raise
+    images = payload.get("data") or []
+    if not images or not images[0].get("b64_json"):
+        raise ValueError("The image model returned no image.")
+    return base64.b64decode(images[0]["b64_json"]), images[0].get("media_type") or "image/png"

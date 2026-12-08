@@ -1,6 +1,6 @@
 # Paper2Learn evaluations with Harbor
 
-These two fully automated evals compare Paper2Learn's quiz/visual generators with a single-call LLM baseline. **Harbor 0.28.0 owns jobs, trials, scheduling, timeouts, retries, resume, regrading, artifact collection, and result aggregation.** The code here supplies the task data, two agent adapters, and a verifier using our quiz checks, browser checks, and LLM rubrics. There are no human ratings or annotation approvals.
+These two fully automated evals compare Paper2Learn's quiz/visual generators with a single-call LLM baseline. **Harbor 0.25.0 owns jobs, trials, scheduling, timeouts, retries, resume, regrading, artifact collection, and result aggregation.** The code here supplies the task data, two agent adapters, and a verifier using our quiz checks, browser checks, and LLM rubrics. There are no human ratings or annotation approvals.
 
 This is an artifact-quality benchmark. It does not measure the full teacher conversation, actual learning gains, or enjoyment.
 

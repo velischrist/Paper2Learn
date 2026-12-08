@@ -32,7 +32,10 @@
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.12em 0;
+  /* Subscripts overhang their box by a pixel or two. Side padding absorbs that, so
+     short math like $Z_A$ shows no scrollbar; the negative margin keeps the spacing. */
+  padding: 0.12em 0.15em;
+  margin-inline: -0.15em;
   vertical-align: middle;
 }
 .formatted-text .katex-display { margin: 0.8rem 0; padding: 0.2rem 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }

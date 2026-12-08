@@ -4,13 +4,13 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Literal
 
 from langchain_core.callbacks import get_usage_metadata_callback
 
 from . import budget, storage
 
-Kind = Literal["guide", "teacher_turn", "visual", "quiz"]
+# "guide", "teacher_turn", "visual", "quiz", or a plug-in tool's name (app/tools).
+Kind = str
 
 
 @contextmanager

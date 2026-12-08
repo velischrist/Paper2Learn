@@ -1,0 +1,68 @@
+/* The same column as an equation breakdown (../equation/equation.css), set for reading. */
+.primer {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 1.25rem 1.5rem 2.5rem;
+  line-height: 1.6;
+}
+
+.primer h3 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+.primer p { margin: 0.35rem 0 0; }
+.primer section > :first-child { margin-top: 0; }
+
+/* Marks the chapter as general knowledge, like the "Illustration" notes in visuals. */
+.primer-badge {
+  justify-self: start;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  color: var(--contrast-ink);
+  font-size: 0.82rem;
+  background: var(--contrast-bg);
+  border-radius: 999px;
+}
+
+.primer-why {
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 3px solid var(--accent);
+}
+
+/* A worked example sits in its own box, as in a textbook. */
+.primer-example {
+  padding: 0.9rem 1.1rem;
+  background: var(--accent-soft);
+  border-radius: 12px;
+}
+
+.primer-example ol,
+.primer-takeaways {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+.primer-check {
+  padding: 0.6rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.primer-check + .primer-check { margin-top: 0.5rem; }
+
+.primer-check summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primer-check summary::after {
+  content: " Show answer";
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.primer-check[open] summary::after { content: " Hide answer"; }
+.primer-check[open] summary { margin-bottom: 0.4rem; }

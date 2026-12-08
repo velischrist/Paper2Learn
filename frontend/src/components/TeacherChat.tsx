@@ -1,10 +1,11 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { MessageContext, retryMessage, sendMessage, Session } from "../api";
+import { CATALOG, CatalogEntry } from "../tools/catalog";
+import { toolFor } from "../tools/registry";
 import ArtifactCard from "./ArtifactCard";
 import MessageText from "./MessageText";
 
 const SLOW_REPLY_MS = 10_000;
-const SUGGESTIONS = ["Show me visually", "Quiz me", "Explain more simply"];
 const INTRO_MESSAGE = "Walk me through the main idea of this paper.";
 
 type PendingMessage = {
@@ -13,6 +14,21 @@ type PendingMessage = {
   context: MessageContext | null;
   fromDraft: boolean;
 };
+
+/**
+ * The start of the guide's summary, so the welcome teases it rather than repeating it:
+ * the first sentence, plus the second when the first is short and both still fit.
+ */
+const SHORT_LEAD = 110;
+const MAX_LEAD = 230;
+
+function lead(text: string) {
+  const sentences = text.match(/.{40,}?[.!?](?=\s|$)/g)?.map((sentence) => sentence.trim()) ?? [];
+  if (sentences.length === 0) return excerpt(text);
+  const [first, second] = sentences;
+  const both = second && `${first} ${second}`;
+  return excerpt(both && first.length < SHORT_LEAD && both.length <= MAX_LEAD ? both : first);
+}
 
 function excerpt(text: string) {
   if (text.length <= 280) return text;
@@ -29,6 +45,9 @@ type Props = {
   shownArtifact: string | null;
   context: MessageContext | null;
   onClearContext: () => void;
+  /** The learner's tools, best fit first (src/tools/catalog.ts). */
+  tools: CatalogEntry[];
+  onCustomize: () => void;
 };
 
 export default function TeacherChat({
@@ -39,7 +58,14 @@ export default function TeacherChat({
   shownArtifact,
   context,
   onClearContext,
+  tools,
+  onCustomize,
 }: Props) {
+  // One button per tool the learner has; the text is sent to the teacher.
+  const suggestions = tools.map((tool) => tool.suggestion);
+  const { preferences } = session;
+  const picked = preferences.initial_tools.length < CATALOG.length
+    && [...preferences.tools].sort().join() === [...preferences.initial_tools].sort().join();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -184,7 +210,7 @@ export default function TeacherChat({
               <p className="eyebrow">Your paper, explained</p>
               <h2>{session.guide?.paper_title ?? session.filename}</h2>
               <p className="welcome-summary">
-                {excerpt(session.guide?.summary[0]?.text
+                {lead(session.guide?.summary[0]?.text
                   ?? session.guide?.learning_objectives[0]
                   ?? "Start with the big picture, then explore the details together.")}
               </p>
@@ -201,11 +227,19 @@ export default function TeacherChat({
                 >
                   Walk me through the main idea
                 </button>
-                <div className="welcome-secondary" role="group" aria-label="Other starting points">
-                  {SUGGESTIONS.slice(0, 2).map(suggestionButton)}
-                </div>
+                {suggestions.length > 0 && (
+                  <div className="welcome-secondary" role="group" aria-label="Other starting points">
+                    {suggestions.map(suggestionButton)}
+                  </div>
+                )}
               </div>
-              <p className="welcome-hint">Or ask your own question below.</p>
+              <p className="picked-tools">
+                {picked ? "Picked for you" : "Your tools"}
+                {" · "}
+                <button type="button" className="link-button" onClick={onCustomize}>
+                  Change
+                </button>
+              </p>
             </div>
           )}
           {session.messages.map((message) =>
@@ -241,13 +275,28 @@ export default function TeacherChat({
                       onOpen={() => onOpenArtifact(quiz.id)}
                     />
                   ))}
+                {session.artifacts
+                  .filter((artifact) => artifact.message_id === message.id)
+                  .map((artifact) => {
+                    const tool = toolFor(artifact.kind);
+                    return tool && (
+                      <ArtifactCard
+                        key={artifact.id}
+                        kind={tool.cardLabel}
+                        icon={tool.icon}
+                        title={artifact.title}
+                        shown={artifact.id === shownArtifact}
+                        onOpen={() => onOpenArtifact(artifact.id)}
+                      />
+                    );
+                  })}
               </div>
             ),
           )}
-          {walkthroughFinished && !thinking && !toolsOpen && (
+          {walkthroughFinished && !thinking && !toolsOpen && suggestions.length > 0 && (
             <div className="next-actions" role="group" aria-label="Explore the main idea">
               <p className="muted">Make the idea concrete, or check your understanding.</p>
-              <div className="suggestions">{SUGGESTIONS.slice(0, 2).map(suggestionButton)}</div>
+              <div className="suggestions">{suggestions.map(suggestionButton)}</div>
             </div>
           )}
           {thinking && (
@@ -284,7 +333,17 @@ export default function TeacherChat({
                 role="group"
                 aria-label="Learning tools"
               >
-                {SUGGESTIONS.map(suggestionButton)}
+                {suggestions.map(suggestionButton)}
+                <button
+                  type="button"
+                  className="customize-tools"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    onCustomize();
+                  }}
+                >
+                  Choose tools and color…
+                </button>
               </div>
             )}
           </div>

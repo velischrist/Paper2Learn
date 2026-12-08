@@ -1,16 +1,22 @@
 """HTTP routes and app lifecycle."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import budget, generation, ingestion, metrics, models, storage, teacher, visuals
+from . import budget, generation, ingestion, metrics, models, personalize, storage, teacher, visuals
 from .schemas import (
     Feedback,
     MessageRequest,
+    Paper,
     Passage,
+    Preferences,
+    PreferencesUpdate,
+    PublicArtifact,
     PublicQuiz,
     PublicVisual,
     QuizAnswerRequest,
@@ -41,17 +47,44 @@ def get_budget(session_id: str | None = None) -> dict:
         raise HTTPException(503, str(exc)) from exc
 
 
+# Personalizing runs beside the guide. If it is still going when the guide is done,
+# it gets this much longer before the session opens with the default tools.
+PERSONALIZE_GRACE_SECONDS = 20
+
+
+def choose_preferences(session_id: str, background: str, paper: Paper, mock: bool) -> Preferences:
+    """The learner's tools and color. Never raises: any failure uses the default rules."""
+    if mock or not background.strip():
+        return personalize.fallback(background)
+    try:
+        # A worker thread starts without this context, so it records its own spending.
+        with metrics.record(session_id, "personalize"):
+            return personalize.personalize(background, paper)
+    except Exception as exc:
+        logger.warning("Personalizing fell back to the default rules for %s: %r", session_id, exc)
+        return personalize.fallback(background)
+
+
 def prepare_guide(session_id: str) -> None:
     """Background task. Every outcome leaves the session ready or failed."""
+    workers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="personalize")
     try:
         session = storage.get_session(session_id)
         paper = storage.get_paper(session_id)
+        chosen = workers.submit(choose_preferences, session_id, session.background, paper, session.mock)
         with metrics.record(session_id, "guide", session.mock):
             guide = generation.generate_guide(paper, session.background, session.mock)
-        storage.save_guide(session_id, guide)
+        try:
+            preferences = chosen.result(timeout=PERSONALIZE_GRACE_SECONDS)
+        except FuturesTimeout:
+            logger.warning("Personalizing took too long for %s; using the default tools.", session_id)
+            preferences = personalize.fallback(session.background)
+        storage.save_guide(session_id, guide, preferences)
     except Exception as exc:
         logger.exception("Guide generation failed for session %s", session_id)
         storage.fail_session(session_id, generation.describe_failure(exc))
+    finally:
+        workers.shutdown(wait=False)  # A slow call finishes in the background, unused.
 
 
 def answer_message(session_id: str) -> None:
@@ -161,11 +194,29 @@ def retry_message(session_id: str, tasks: BackgroundTasks) -> SessionView:
 
 
 @app.get("/sessions/{session_id}/artifacts/{artifact_id}")
-def get_artifact(session_id: str, artifact_id: str) -> PublicVisual | PublicQuiz:
+def get_artifact(
+    session_id: str, artifact_id: str
+) -> PublicVisual | PublicQuiz | PublicArtifact:
     artifact = storage.get_public_artifact(session_id, artifact_id)
     if artifact is None:
         raise HTTPException(404, "Visual or quiz not found.")
     return artifact
+
+
+@app.get("/sessions/{session_id}/artifacts/{artifact_id}/file")
+def get_artifact_file(session_id: str, artifact_id: str) -> FileResponse:
+    """An artifact's file, such as a big picture's painting. Only for a finished turn."""
+    path = None
+    if storage.get_public_artifact(session_id, artifact_id) is not None:
+        path = storage.artifact_file(session_id, artifact_id)
+    if path is None:
+        raise HTTPException(404, "File not found.")
+    return FileResponse(
+        path,
+        media_type=storage.FILE_TYPES[path.suffix[1:]],
+        # The file never changes once saved.
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+    )
 
 
 @app.get("/sessions/{session_id}/visuals/{visual_id}/frame")
@@ -216,6 +267,15 @@ def answer_quiz(session_id: str, quiz_id: str, answer: QuizAnswerRequest) -> Pub
 def save_feedback(session_id: str, feedback: Feedback) -> SessionView:
     require_session(session_id)
     storage.save_feedback(session_id, feedback)
+    return require_session(session_id)
+
+
+@app.put("/sessions/{session_id}/preferences")
+def update_preferences(session_id: str, update: PreferencesUpdate) -> SessionView:
+    """Show or hide tools, or change the color. Hidden tools keep their artifacts."""
+    if require_session(session_id).status != "ready":
+        raise HTTPException(409, "Wait for the guide before changing tools.")
+    storage.update_preferences(session_id, update)
     return require_session(session_id)
 
 

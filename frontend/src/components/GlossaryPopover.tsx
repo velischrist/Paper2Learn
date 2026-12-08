@@ -109,7 +109,7 @@ export default function GlossaryPopover({ terms, onOpenSource }: Props) {
             aria-pressed={glossary.state === "pinned"}
             aria-controls="glossary-panel"
             aria-describedby="glossary-move-help"
-            title="Drag to a corner"
+            title="Drag to move"
             onPointerEnter={(event) => enter(event.pointerType)}
             onPointerDown={position.start}
             onLostPointerCapture={position.cancel}
@@ -125,8 +125,8 @@ export default function GlossaryPopover({ terms, onOpenSource }: Props) {
           </button>
         </div>
         <span id="glossary-move-help" className="visually-hidden">
-          Click to keep the glossary open. Drag it to snap to a corner of the learning panel.
-          Arrow keys choose a corner; Home returns it to the top right.
+          Click to keep the glossary open. Drag it anywhere in the learning panel.
+          Arrow keys move it, Shift with an arrow moves it further, and Home returns it to the top right.
         </span>
         {open && (
           <div

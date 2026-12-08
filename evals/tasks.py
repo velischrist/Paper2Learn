@@ -4,6 +4,7 @@ import hashlib
 import os
 import subprocess
 from functools import lru_cache
+from importlib import metadata
 from pathlib import Path
 from typing import Literal
 
@@ -81,7 +82,7 @@ def export(dataset: Path, output: Path, demo: bool = False, task: str = "both",
     write(output / "provenance.json", {
         "repository_revision": revision.stdout.strip() if revision.returncode == 0 else None,
         "generator_hash": generator_hash(),
-        "harbor_version": "0.28.0",
+        "harbor_version": metadata.version("harbor"),
         "evaluation_protocol": identity(),
         "oracle": oracle,
     })
@@ -113,8 +114,8 @@ def export(dataset: Path, output: Path, demo: bool = False, task: str = "both",
                 '[verifier]\ntimeout_sec = 500.0\nenvironment_mode = "separate"\n')
             Task(directory)  # Validate with the pinned Harbor release.
         config = JobConfig.model_validate({
-            "schema_version": 2, "job_name": f"{output.name}-{kind}",
-            "jobs_dir": str(output / "jobs"), "n_samples": 1, "n_concurrent_trials": 1,
+            "job_name": f"{output.name}-{kind}",
+            "jobs_dir": str(output / "jobs"), "n_attempts": 1, "n_concurrent_trials": 1,
             "retry": {"max_retries": 0}, "environment": {"type": "docker", "delete": True},
             "verifier": {"import_path": "evals.harbor:ArtifactVerifier"},
             "agents": [
