@@ -9,6 +9,11 @@ evals/results/
 # Downloaded PDFs and extracted text; shared manifests/cases live in datasets/pilot/.
 evals/datasets/local/
 
+# Human pilot responses, exports, and rehearsal data
+evaluation/human/data/
+evaluation/human/demo-data/
+evaluation/human/exports/
+
 # Python
 __pycache__/
 *.py[cod]

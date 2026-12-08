@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Paper2Learn · Learning study</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="site-header">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">P2L</span><div><strong>Paper2Learn</strong><span>Learning study</span></div></div>
+        <span class="header-label">Two papers · Your perspective</span>
+      </header>
+      <div id="environment"></div>
+      <noscript><div class="notice warning">This study needs JavaScript. Please enable it or ask your facilitator for help.</div></noscript>
+      <main id="app" aria-busy="true"><div class="card"><h1>Getting ready</h1><p>Loading your study…</p></div></main>
+      <footer class="site-footer"><span>CS329Z · Exploratory human evaluation</span><span id="save-status" role="status" aria-live="polite"></span></footer>
+    </div>
+    <dialog id="stop-dialog" aria-labelledby="stop-title">
+      <h2 id="stop-title">Stop this study?</h2>
+      <p>You can stop at any time. Answers you have submitted will remain saved; ask the facilitator if you would like them deleted.</p>
+      <div class="actions"><button id="cancel-stop" type="button" class="secondary">Keep going</button><button id="confirm-stop" type="button" class="danger">Stop study</button></div>
+      <p id="stop-error" class="error" role="alert" hidden></p>
+    </dialog>
+  </body>
+</html>

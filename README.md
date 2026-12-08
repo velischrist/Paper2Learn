@@ -100,6 +100,10 @@ In testing, a guide took 20–36 seconds, a chat reply about 5 seconds, a new vi
 
 ## Running a pilot
 
+For the December human pilot, use the optional [human evaluation kit](evaluation/human/README.md): a configurable participant count, two CS papers, one basic paper-chatbot session and one Paper2Learn session each, ten minutes per paper. It includes the baseline chatbot, condition assignments, four repeated pre/post questions plus four new post-only application questions per paper, software surveys, saved progress, and reproducible exports. The two quiz scores are reported separately. Allow about 45–55 minutes per person.
+
+**Without the study:** run `./dev.sh` and use Paper2Learn normally at port 5173; no study server or questionnaire is required. **With the study:** keep the app running and follow the kit's three-service setup, entering through the study at port 8766. A free study preview is `python3 evaluation/human/server.py serve --demo --participants 4` (or `6`); use `./dev.sh --mock` and the mock baseline for free learning-app rehearsals. Paper banks remain drafts for review. The software questionnaire is in [SURVEY.md](evaluation/human/SURVEY.md), and the assessment bank is in [study.json](evaluation/human/study.json).
+
 **What the app stores.** `backend/data` holds uploaded PDFs, backgrounds, conversations, generated content including visual code, quiz answers, feedback, generation metrics, and the API budget ledger. It stays on the computer running the app and is ignored by git. Deleting the folder also resets the local budget accounting; keep `budget.sqlite3` to preserve the cumulative cap.
 
 **What leaves that computer.** Papers, backgrounds, and messages go to OpenRouter and its model providers. Tell participants what is collected and sent before they start. The upload page says this too.
