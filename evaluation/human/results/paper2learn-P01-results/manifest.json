@@ -1,0 +1,67 @@
+{
+  "format_version": 1,
+  "run_id": "988fb492-4576-5485-bfcf-5131ae494e47",
+  "participant_id": "P01",
+  "status": "complete",
+  "demo": false,
+  "exported_at": "2026-12-09T08:08:47.596276+00:00",
+  "study_version": "pilot-2026-12-08-cs-chat-baseline-v6-draft",
+  "config_hash": "ec9c5c6ba0c2dbd040e2aff6d7f13ecae76151af3dc22f97d0ca4af306da462e",
+  "runtime_at_start": {
+    "python": "3.13.5",
+    "app_git_revision": null,
+    "app_git_worktree_dirty": null
+  },
+  "runtime_at_export": {
+    "python": "3.13.5",
+    "app_git_revision": null,
+    "app_git_worktree_dirty": null
+  },
+  "assignments": [
+    {
+      "condition": "baseline",
+      "paper_id": "attention"
+    },
+    {
+      "condition": "paper2learn",
+      "paper_id": "resnet"
+    }
+  ],
+  "preparations": [
+    {
+      "paper_index": 0,
+      "condition": "baseline",
+      "paper_id": "attention",
+      "app_session_id": "6387def055e747c69f30c1a3f1edb746",
+      "status": "ready",
+      "created_at": "2026-12-09T07:40:47.827015+00:00",
+      "source": {
+        "url": "https://arxiv.org/pdf/1706.03762v7",
+        "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697",
+        "filename": "attention-1706.03762v7.pdf"
+      }
+    },
+    {
+      "paper_index": 1,
+      "condition": "paper2learn",
+      "paper_id": "resnet",
+      "app_session_id": "3d3f616dad7e421696ae1a4528d2722f",
+      "status": "ready",
+      "created_at": "2026-12-09T07:56:19.492809+00:00",
+      "source": {
+        "url": "https://arxiv.org/pdf/1512.03385v1",
+        "sha256": "1e0651b6810ecba34a3dbc5b5b0209226f889004607c1f203540a48d64e5a93a",
+        "filename": "resnet-1512.03385v1.pdf"
+      }
+    }
+  ],
+  "linked_session_ids": {
+    "baseline": [
+      "6387def055e747c69f30c1a3f1edb746"
+    ],
+    "paper2learn": [
+      "3d3f616dad7e421696ae1a4528d2722f"
+    ]
+  },
+  "warnings": []
+}

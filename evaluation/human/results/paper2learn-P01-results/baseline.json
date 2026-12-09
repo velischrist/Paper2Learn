@@ -1,0 +1,135 @@
+{
+  "sessions": [
+    {
+      "id": "6387def055e747c69f30c1a3f1edb746",
+      "filename": "attention-1706.03762v7.pdf",
+      "page_count": 15,
+      "paper_sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697",
+      "model_name": "anthropic/claude-sonnet-5.5",
+      "condition": "paper_chatbot",
+      "mock": false,
+      "created_at": "2026-12-09T07:40:49.091870+00:00",
+      "prompt_sha256": "aa19e6f74469908b0cdffd59b76fa303792a64f436e9399b3d04e064cfdb1039",
+      "requests": [
+        {
+          "request_id": "99ff4000-a1d9-49f8-a40b-44fd941c2cf3",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:41:05.341964+00:00",
+          "finished_at": "2026-12-09T07:41:12.928436+00:00",
+          "elapsed_seconds": 7.567,
+          "usage": {
+            "input_tokens": 15308,
+            "output_tokens": 905,
+            "total_tokens": 16213
+          }
+        },
+        {
+          "request_id": "a627daf6-7cce-4856-a011-7f25f5b1366a",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:41:41.809088+00:00",
+          "finished_at": "2026-12-09T07:41:54.916595+00:00",
+          "elapsed_seconds": 13.103,
+          "usage": {
+            "input_tokens": 16244,
+            "output_tokens": 1591,
+            "total_tokens": 17835
+          }
+        },
+        {
+          "request_id": "65a9b647-2c5f-4679-ab28-1aa0ebadbd8f",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:42:17.504017+00:00",
+          "finished_at": "2026-12-09T07:42:22.956341+00:00",
+          "elapsed_seconds": 5.447,
+          "usage": {
+            "input_tokens": 17189,
+            "output_tokens": 620,
+            "total_tokens": 17809
+          }
+        },
+        {
+          "request_id": "cde7f2ec-9cd1-46d8-8ea4-34c136a4e406",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:43:18.874597+00:00",
+          "finished_at": "2026-12-09T07:43:30.708597+00:00",
+          "elapsed_seconds": 11.819,
+          "usage": {
+            "input_tokens": 17704,
+            "output_tokens": 1368,
+            "total_tokens": 19072
+          }
+        },
+        {
+          "request_id": "bec095df-f4ac-431a-9aec-22a9400eb1c3",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:43:59.823809+00:00",
+          "finished_at": "2026-12-09T07:44:11.468757+00:00",
+          "elapsed_seconds": 11.638,
+          "usage": {
+            "input_tokens": 18656,
+            "output_tokens": 1304,
+            "total_tokens": 19960
+          }
+        },
+        {
+          "request_id": "c3e4f1db-9899-4446-accb-26356ee6f1ce",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:44:36.825058+00:00",
+          "finished_at": "2026-12-09T07:44:50.526292+00:00",
+          "elapsed_seconds": 13.692,
+          "usage": {
+            "input_tokens": 19383,
+            "output_tokens": 1650,
+            "total_tokens": 21033
+          }
+        },
+        {
+          "request_id": "7cf7a842-84af-4418-b25a-bc1cfb095c98",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:46:47.473543+00:00",
+          "finished_at": "2026-12-09T07:46:55.978178+00:00",
+          "elapsed_seconds": 8.499,
+          "usage": {
+            "input_tokens": 20504,
+            "output_tokens": 823,
+            "total_tokens": 21327
+          }
+        },
+        {
+          "request_id": "ad7a80d1-02dd-482d-82e2-e9f4224207a4",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:47:15.893722+00:00",
+          "finished_at": "2026-12-09T07:47:31.319681+00:00",
+          "elapsed_seconds": 15.42,
+          "usage": {
+            "input_tokens": 20934,
+            "output_tokens": 1936,
+            "total_tokens": 22870
+          }
+        },
+        {
+          "request_id": "a98cbba0-d340-4f17-b91e-8333cf33d5ad",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T07:48:32.427071+00:00",
+          "finished_at": "2026-12-09T07:48:36.230436+00:00",
+          "elapsed_seconds": 3.796,
+          "usage": {
+            "input_tokens": 22187,
+            "output_tokens": 395,
+            "total_tokens": 22582
+          }
+        }
+      ],
+      "completed_replies": 9
+    }
+  ]
+}

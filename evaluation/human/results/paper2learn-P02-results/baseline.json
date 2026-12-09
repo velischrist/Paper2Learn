@@ -1,0 +1,31 @@
+{
+  "sessions": [
+    {
+      "id": "fcc8b71a618d43db83c8f4b7d509b5fc",
+      "filename": "resnet-1512.03385v1.pdf",
+      "page_count": 12,
+      "paper_sha256": "1e0651b6810ecba34a3dbc5b5b0209226f889004607c1f203540a48d64e5a93a",
+      "model_name": "anthropic/claude-sonnet-5.5",
+      "condition": "paper_chatbot",
+      "mock": false,
+      "created_at": "2026-12-09T08:57:31.948881+00:00",
+      "prompt_sha256": "aa19e6f74469908b0cdffd59b76fa303792a64f436e9399b3d04e064cfdb1039",
+      "requests": [
+        {
+          "request_id": "2dbbee6b-8d30-4606-830b-0c90a69aad29",
+          "retry_of": null,
+          "status": "complete",
+          "created_at": "2026-12-09T08:57:51.906961+00:00",
+          "finished_at": "2026-12-09T08:58:00.643488+00:00",
+          "elapsed_seconds": 8.734,
+          "usage": {
+            "input_tokens": 25003,
+            "output_tokens": 975,
+            "total_tokens": 25978
+          }
+        }
+      ],
+      "completed_replies": 1
+    }
+  ]
+}

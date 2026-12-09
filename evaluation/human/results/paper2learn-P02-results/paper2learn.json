@@ -1,0 +1,131 @@
+{
+  "sessions": [
+    {
+      "session_id": "71d67c73498e4abba05516b7a27414f4",
+      "paper_title": "Attention Is All You Need",
+      "page_count": 15,
+      "status": "ready",
+      "mock": false,
+      "learner_messages": 4,
+      "tools": {
+        "initial": [
+          "picture",
+          "primer",
+          "visual",
+          "quiz"
+        ],
+        "final": [
+          "picture",
+          "primer",
+          "visual",
+          "quiz"
+        ],
+        "theme": "blue",
+        "changes": 0
+      },
+      "feedback": null,
+      "quiz_attempts": [
+        {
+          "quiz_id": "z94fcd710f4b143588a26c43112687e0d",
+          "quiz_title": "How Neural Networks Learn, and Why the Transformer Cares About Speed",
+          "question_id": "q1",
+          "question": "The paper says it uses \"learned embeddings to convert the input tokens and output tokens to vectors of dimension $d_{\\text{model}}$\" (here $d_{\\text{model}} = 512$). In plain terms, what does this mean happens to each word (or word-piece) before the network works with it?",
+          "attempt": 1,
+          "selected": "Each word is first translated into English and then stored as plain text inside the network's memory",
+          "correct": false
+        },
+        {
+          "quiz_id": "z94fcd710f4b143588a26c43112687e0d",
+          "quiz_title": "How Neural Networks Learn, and Why the Transformer Cares About Speed",
+          "question_id": "q1",
+          "question": "The paper says it uses \"learned embeddings to convert the input tokens and output tokens to vectors of dimension $d_{\\text{model}}$\" (here $d_{\\text{model}} = 512$). In plain terms, what does this mean happens to each word (or word-piece) before the network works with it?",
+          "attempt": 2,
+          "selected": "Each word is looked up in a fixed dictionary that gives it one permanent ID number that never changes",
+          "correct": false
+        }
+      ],
+      "generations": [
+        {
+          "kind": "personalize",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 7.61,
+          "succeeded": true,
+          "input_tokens": 6087,
+          "output_tokens": 749
+        },
+        {
+          "kind": "guide",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 17.78,
+          "succeeded": true,
+          "input_tokens": 17056,
+          "output_tokens": 2005
+        },
+        {
+          "kind": "picture",
+          "model": "anthropic/claude-sonnet-5.5, google/gemini-4-hydrogen",
+          "seconds": 39.67,
+          "succeeded": true,
+          "input_tokens": 18667,
+          "output_tokens": 3857
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5, google/gemini-4-hydrogen",
+          "seconds": 43.18,
+          "succeeded": true,
+          "input_tokens": 27132,
+          "output_tokens": 4131
+        },
+        {
+          "kind": "visual",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 43.61,
+          "succeeded": true,
+          "input_tokens": 16188,
+          "output_tokens": 4010
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 48.84,
+          "succeeded": true,
+          "input_tokens": 27569,
+          "output_tokens": 4492
+        },
+        {
+          "kind": "primer",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 19.09,
+          "succeeded": true,
+          "input_tokens": 16930,
+          "output_tokens": 1819
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 23.44,
+          "succeeded": true,
+          "input_tokens": 29414,
+          "output_tokens": 2208
+        },
+        {
+          "kind": "quiz",
+          "model": "anthropic/claude-opus-5.5",
+          "seconds": 12.6,
+          "succeeded": true,
+          "input_tokens": 16062,
+          "output_tokens": 1169
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5, anthropic/claude-opus-5.5",
+          "seconds": 15.91,
+          "succeeded": true,
+          "input_tokens": 30307,
+          "output_tokens": 1410
+        }
+      ]
+    }
+  ]
+}

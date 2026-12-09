@@ -1,0 +1,96 @@
+{
+  "sessions": [
+    {
+      "session_id": "3d3f616dad7e421696ae1a4528d2722f",
+      "paper_title": "Deep Residual Learning for Image Recognition",
+      "page_count": 12,
+      "status": "ready",
+      "mock": false,
+      "learner_messages": 5,
+      "tools": {
+        "initial": [
+          "visual",
+          "equation",
+          "quiz",
+          "linkup"
+        ],
+        "final": [
+          "visual",
+          "equation",
+          "quiz",
+          "linkup"
+        ],
+        "theme": "blue",
+        "changes": 0
+      },
+      "feedback": null,
+      "quiz_attempts": [],
+      "generations": [
+        {
+          "kind": "personalize",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 5.25,
+          "succeeded": true,
+          "input_tokens": 2950,
+          "output_tokens": 399
+        },
+        {
+          "kind": "guide",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 21.53,
+          "succeeded": true,
+          "input_tokens": 26783,
+          "output_tokens": 2461
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 5.27,
+          "succeeded": true,
+          "input_tokens": 4250,
+          "output_tokens": 632
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 4.9,
+          "succeeded": true,
+          "input_tokens": 4888,
+          "output_tokens": 535
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 2.71,
+          "succeeded": true,
+          "input_tokens": 5429,
+          "output_tokens": 255
+        },
+        {
+          "kind": "visual",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 52.93,
+          "succeeded": true,
+          "input_tokens": 26066,
+          "output_tokens": 4823
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 59.49,
+          "succeeded": true,
+          "input_tokens": 38009,
+          "output_tokens": 5469
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 5.6,
+          "succeeded": true,
+          "input_tokens": 15401,
+          "output_tokens": 510
+        }
+      ]
+    }
+  ]
+}
