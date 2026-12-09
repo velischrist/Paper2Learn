@@ -33,6 +33,8 @@ def test_fixed_artifacts_and_judge_reply_contract(kind):
     artifact = oracle.artifact(spec.case, kind)
     assert check_artifact(kind, artifact, {"p1"})["status"] == "pass"
     assert set(judge.validate(kind, oracle.ratings(spec.case, kind), spec.case, artifact).values()) == {4}
+    if kind == "visual":
+        assert set(oracle.ratings(spec.case, kind)) == {"scientific_correctness"}
 
 
 def test_quiz_oracle_uses_real_verifier_without_model_or_ledger(case, tmp_path, monkeypatch):

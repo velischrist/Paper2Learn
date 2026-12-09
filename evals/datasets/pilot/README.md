@@ -1,43 +1,45 @@
-# Shared three-paper pilot
+# Shared eight-paper artifact benchmark
 
-This directory contains the team's versioned input definitions. It is **not ignored by Git**. Commit it together with `evals/pilot.py` and the dependency lockfile so teammates can reproduce the same inputs.
+The benchmark contains **five CS papers and three biology papers**, with two broad learning objectives per paper: sixteen cases per task, thirty-two outputs per task across two systems, sixty-four outputs for quizzes and visuals together. The original Attention, GEPA, and ReAct cases are preserved. The five additions were selected on December 8, 2026 from publications in the preceding twenty years, for subject diversity, influential contributions, accessible primary-source PDFs, and usable extraction—not to favor either system.
 
-From the repository root:
+| Paper | Domain | Publication / pinned version | Pages |
+| --- | --- | --- | ---: |
+| [Attention Is All You Need](https://arxiv.org/abs/1706.03762v7) | computer science | 1706.03762v7 | 15 |
+| [GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457v2) | computer science | 2507.19457v2 | 96 |
+| [ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629v3) | computer science | 2210.03629v3 | 33 |
+| [Deep Residual Learning for Image Recognition](https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html) | computer science | 2016 | 9 |
+| [In Search of an Understandable Consensus Algorithm](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro) | computer science | 2014 | 18 |
+| [RNA-programmed genome editing in human cells](https://elifesciences.org/articles/00471) | biology | 2013 | 9 |
+| [Historical contingency and the evolution of a key innovation in an experimental population of Escherichia coli](https://doi.org/10.1073/pnas.0803151105) | biology | 2008 | 8 |
+| [Highly accurate protein structure prediction with AlphaFold](https://www.nature.com/articles/s41586-021-03819-2) | biology | 2021 | 12 |
+
+ResNet adds visual recognition and optimization; Raft adds distributed systems and safety reasoning. The biology additions span experimental genome editing, experimental evolution, and structural/computational biology. Backgrounds specify relevant undergraduate prerequisites for each paper; biology cases do not assume CS knowledge. Requests remain broad rather than detailed teaching checklists.
+
+## Reproduce the inputs
 
 ```sh
 uv sync --project backend --group eval
 uv run --project backend --group eval python -m evals.pilot
 ```
 
-This downloads missing PDFs into `evals/datasets/local/pdfs/`, checks their SHA-256 hashes, extracts every page into `evals/datasets/local/pilot/`, and validates the six cases in `cases.json`. Existing downloads are reused. The command makes **no model calls**, requires no API key, and does not run Harbor or modify the budget ledger.
+Preparation downloads missing PDFs into `evals/datasets/local/pdfs/`, verifies SHA-256 pins, extracts all pages into `evals/datasets/local/pilot/`, verifies extracted-passage hashes, and validates all sixteen cases. It makes no model calls and does not change the budget. Cached downloads are reused. A changed source or extraction fails verification; do not silently replace pinned files. Use the locked backend dependencies.
 
-| Paper | Pinned arXiv version | Pages | Objectives |
-| --- | --- | ---: | --- |
-| [Attention Is All You Need](https://arxiv.org/abs/1706.03762v7), Vaswani et al. | 1706.03762v7 | 15 | Scaled/multi-head attention; position information and masking |
-| [GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457v2), Agrawal et al. | 2507.19457v2 | 96 | Reflective prompt improvement; Pareto selection and merging |
-| [ReAct: Synergizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629v3), Yao et al. | 2210.03629v3 | 33 | Reason/action/observation loop; evidence and retrieval failure modes |
+`sources.json` and `cases.json` are versioned; PDFs and extracted text remain ignored local inputs. The source manifest records versions, source/download URLs, publication metadata for additions, licensing references, selection rationale, and extraction limitations. Access does not imply redistribution permission; do not commit downloaded PDFs. The offline 100-page allowance does not change the application's upload limit or the existing PDF parsing safeguards.
 
-The same six cases feed both evals and both systems. Backgrounds and objectives are in `cases.json`; no annotations or human evaluation are required. Full extracted text, including appendices, is used. The offline preparation command allows 100 pages for this dataset; the app's 30-page upload limit is unchanged. The existing 20 MB and input-token limits still apply.
+## Versions and extraction limitations
 
-All model roles use Claude Sonnet 5.5 by default. The full-text pilot was estimated at approximately $5.39 in new charges before repairs/fallbacks; this is an estimate, not a guaranteed maximum. The shared cumulative cap also includes prior charges and unresolved reservations, and each request needs conservative reservation headroom. Agree on an adequate cumulative cap before starting paid jobs; preparation and export do not raise it.
+- Raft uses the clean **author extended version**, pinned to a 2016 repository revision, of the 2014 USENIX paper. The proceedings PDF was rejected because of corrupted text extraction.
+- AlphaFold includes the publisher article, Methods, and Extended Data. Separately hosted supplementary information is not bundled, as with other separately hosted supplements.
+- LTEE's main prose is readable, but some phenotype/math glyphs extract as font codes. The retained PDF is the diagnostic reference; cases target contingency and experimental reasoning rather than symbolic calculation. ReAct also has imperfect extraction of embedded diagram labels. Missing evidence should lead the judge to abstain, not invent a score.
+- Accessible Jinek 2013 was selected instead of the inaccessible 2012 PDF. LTEE was selected instead of Tabula Muris/Drop-seq PDFs that exceeded the existing parser safeguards.
 
-`sources.json` pins download URLs, PDF checksums, page counts, license links, and extracted-passage checksums. If a download or extraction differs, preparation fails instead of silently changing the benchmark. Use the locked backend environment. To regenerate an extraction, remove only its directory under `evals/datasets/local/pilot/`, then rerun preparation; do not delete the app budget ledger.
-
-PDF text extraction is not a transcription of the figures. In particular, some labels in ReAct's embedded diagrams extract poorly; the surrounding prose describing the selected objectives is readable. The original PDFs are retained for inspection. GEPA's long appendices also make its full-text calls substantially larger; the budget guard may block a run that cannot fit the remaining allowance.
-
-## Why download instead of committing every PDF?
-
-The former local-only dataset approach did not give teammates a reproducible setup. The shared manifest, cases, and setup command now do. Raw downloads and extracted full text remain local; results and credentials remain ignored too.
-
-The arXiv listings for Attention and GEPA link to the [arXiv non-exclusive distribution license](https://arxiv.org/licenses/nonexclusive-distrib/1.0/), which grants distribution rights to arXiv rather than a general redistribution license. ReAct is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A uniform download step avoids republishing the first two papers while still giving everyone identical source bytes. Downloaded PDFs are unchanged; extracted text is a derived local representation. The paper authors retain their rights; the repository's code license does not relicense these papers.
-
-## When ready to run paid evaluations
-
-Preparation is already sufficient to inspect or validate the cases. Later, configure the backend model credentials and export Harbor tasks (export itself makes no model calls):
+## Export and evaluation
 
 ```sh
 uv run --project backend --group eval python -m evals export \
-  --dataset evals/datasets/pilot/cases.json --out evals/results/pilot
+  --dataset evals/datasets/pilot/cases.json --out evals/results/expanded
 ```
 
-The paid run commands are in the main `evals/README.md`. They are intentionally not part of preparation.
+Export is free. The paid Harbor commands are in `evals/README.md`; all roles default to Claude Sonnet 5.5 and share the existing cumulative ledger. The older three-paper cost estimate is **not** an estimate for this expanded benchmark. Preserve historical charges and reservations, and assess available allowance before a full paid run. Preparation/export does not run the newly added cases or produce quality scores.
+
+See `evals/EVALUATION.md` for matched-case comparisons, domain and paper-level reporting, repeated runs, held-out cases, judge variability, and uncertainty. Eight papers improve coverage but do not alone establish statistical significance. Do not combine historical three-paper results with new generator/evaluator versions as if they were one homogeneous run. The human-study paper selection is unchanged.

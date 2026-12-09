@@ -14,6 +14,31 @@ def rated(case):
     return artifact, payload
 
 
+def test_visual_judge_has_only_scientific_correctness(case, tmp_path, monkeypatch):
+    artifact, payload = rated(case)
+    assert judge.VISUAL_DIMENSIONS == ("scientific_correctness",)
+    assert set(judge.VisualRatings.model_json_schema()["properties"]) == {"scientific_correctness"}
+    assert set(payload) == {"scientific_correctness"}
+    assert judge.validate("visual", payload, case, artifact) == {"scientific_correctness": 3}
+    spec = spec_for(case, "visual")
+    generated = worker.generate(spec, "baseline", tmp_path / "agent")
+    monkeypatch.setattr(worker.render, "check_render", lambda *args: {"status": "not_evaluated", "checks": {}})
+    rewards = worker.verify(spec, generated, tmp_path / "verifier")
+    assert {k for k in rewards if k.startswith("score_")} == {"score_scientific_correctness"}
+    assert rewards["score_scientific_correctness"] == 3
+    assert read(tmp_path / "verifier/evaluation.json")["scores"] == {"scientific_correctness": 3}
+    assert judge.QUIZ_DIMENSIONS == ("correctness", "unambiguity", "learning_value", "distractor_quality")
+    assert set(judge.QuestionRatings.model_fields) == set(judge.QUIZ_DIMENSIONS)
+
+
+@pytest.mark.parametrize("removed_dimension", ["objective_alignment", "explanatory_clarity"])
+def test_visual_judge_rejects_removed_dimensions(case, removed_dimension):
+    artifact, payload = rated(case)
+    payload[removed_dimension] = payload["scientific_correctness"]
+    with pytest.raises(ValueError, match="Extra inputs"):
+        judge.validate("visual", payload, case, artifact)
+
+
 @pytest.mark.parametrize("mutation", [
     lambda r: r.update(score=True),
     lambda r: r.update(score=4),  # Still asserts a defect.
@@ -87,11 +112,13 @@ def test_evaluator_changes_require_explicit_new_export(case, tmp_path):
         worker.verify(changed, generated, tmp_path / "verifier")
 
 
-def test_judge_schema_through_budgeted_transport(case, tmp_path, monkeypatch):
+@pytest.mark.parametrize("task", ["quiz", "visual"])
+def test_judge_schema_through_budgeted_transport(case, tmp_path, monkeypatch, task):
     import json
     from decimal import Decimal
     from types import SimpleNamespace
-    artifact, payload = rated(case)
+    artifact = adapter.demo_artifact(case, task)
+    payload = judge.demo_ratings(task, case, artifact)
     sent = []
     def send(**kwargs):
         sent.append(kwargs)
@@ -101,10 +128,75 @@ def test_judge_schema_through_budgeted_transport(case, tmp_path, monkeypatch):
                 client=SimpleNamespace(chat=SimpleNamespace(send=send)), openrouter_api_key="fake-test-key")
     price = adapter.budget.Price("test-provider/exact", Decimal("0.000001"), Decimal("0.000002"),
                                 100000, 32000, frozenset({"max_tokens", "response_format", "structured_outputs"}))
-    monkeypatch.setattr(adapter.models, "build_model", lambda *args: model)
+    def build(*args):
+        model.max_tokens = args[3]
+        return model
+    monkeypatch.setattr(adapter.models, "build_model", build)
     monkeypatch.setattr(adapter.budget, "model_prices", lambda *args: [price])
-    result = adapter.tracked(lambda: judge.evaluate(case, "visual", artifact, "test/judge"), tmp_path / "judge")
+    result = adapter.tracked(lambda: judge.evaluate(case, task, artifact, "test/judge"), tmp_path / "judge")
     assert result["status"] == "complete"
     assert len(sent) == result["metrics"]["calls"] == 1
     assert result["metrics"]["confirmed_cost_usd"] == 0.01
-    assert set(judge.validate("visual", result["artifact"], case, artifact).values()) == {3}
+    assert set(judge.validate(task, result["artifact"], case, artifact).values()) == {3}
+    # Inspect the actual outbound format after LangChain structured-output wiring.
+    assert sent[0]["max_tokens"] == 8000
+    schema = sent[0]["response_format"]["json_schema"]["schema"]
+    assert schema["$defs"]["Rating"]["properties"]["evidence"]["items"] == {"$ref": "#/$defs/Evidence"}
+    assert schema["$defs"]["Rating"]["properties"]["issues"]["items"] == {"$ref": "#/$defs/Issue"}
+    if task == "quiz":
+        assert schema["properties"]["questions"]["items"] == {"$ref": "#/$defs/QuestionRatings"}
+        assert all(value == {"$ref": "#/$defs/Rating"}
+                   for value in schema["$defs"]["QuestionRatings"]["properties"].values())
+    else:
+        assert schema["properties"]["scientific_correctness"] == {"$ref": "#/$defs/Rating"}
+
+
+@pytest.mark.parametrize("task", ["quiz", "visual"])
+def test_judge_repairs_validation_with_original_sources(case, monkeypatch, task):
+    from copy import deepcopy
+    artifact = adapter.demo_artifact(case, task)
+    good = judge.demo_ratings(task, case, artifact)
+    bad = deepcopy(good)
+    rating = bad["questions"][0]["correctness"] if task == "quiz" else bad["scientific_correctness"]
+    rating["evidence"] = []
+    calls = []
+    def call(schema, context, model):
+        calls.append(list(context))
+        return bad if len(calls) == 1 else good
+    monkeypatch.setattr(judge, "judge_call", call)
+    assert judge.evaluate(case, task, artifact, "test/judge") == good
+    assert len(calls) == 2
+    assert calls[1][1] == calls[0][1]  # Full original paper/artifact retained.
+    assert "Question 1" in calls[1][-1].content
+    assert "quoted passage_ids=[]" in calls[1][-1].content
+
+
+def test_judge_repairs_are_bounded_and_final_invalid_is_retained(case, monkeypatch):
+    artifact, payload = rated(case)
+    payload["scientific_correctness"]["evidence"] = []
+    calls = []
+    monkeypatch.setattr(judge, "judge_call", lambda *args: calls.append(args) or payload)
+    assert judge.evaluate(case, "visual", artifact, "test/judge") == payload
+    assert len(calls) == 3
+    with pytest.raises(ValueError):
+        judge.validate("visual", payload, case, artifact)
+
+
+def test_judge_abstention_is_not_retried(case, monkeypatch):
+    artifact, payload = rated(case)
+    payload["scientific_correctness"].update(score=None, issues=[], source_ids=[], evidence=[])
+    calls = []
+    monkeypatch.setattr(judge, "judge_call", lambda *args: calls.append(args) or payload)
+    assert judge.evaluate(case, "visual", artifact, "test/judge") == payload
+    assert len(calls) == 1
+
+
+def test_validation_reports_multiple_rating_failures(case):
+    artifact = adapter.demo_artifact(case, "quiz")
+    payload = judge.demo_ratings("quiz", case, artifact)
+    payload["questions"][0]["correctness"]["evidence"] = []
+    payload["questions"][2]["unambiguity"]["evidence"] = []
+    with pytest.raises(ValueError) as exc:
+        judge.validate("quiz", payload, case, artifact)
+    assert "Question 1, correctness" in str(exc.value)
+    assert "Question 3, unambiguity" in str(exc.value)

@@ -69,6 +69,12 @@ The user subsequently selected Claude Sonnet 5.5 for every eval model role and a
 
 The user then explicitly approved raising the shared cumulative cap to **$10** and running both paid evals. This supersedes the earlier $5 cap. Preserve all earlier charges and unresolved reservations, enforce the $10 cap, and report the pilot results and actual confirmed spending.
 
+On December 8, the user narrowed the standalone visualization LLM judge in `evals/` to **scientific correctness only**, removing objective alignment and explanatory clarity. Keep the quiz rubric and automated artifact/browser checks unchanged. This measures visualization correctness and technical reliability, not overall visual usefulness; an accurate but off-topic visual may score well. Update tests/docs without running paid evaluations.
+
+The user also requested simpler standalone eval prompts that give generators freedom to choose what to teach and how. Use broad learning requests instead of detailed content checklists, while retaining technical output/runtime requirements and evidence-based judging. This changes the eval requests, not the application’s established generation scope.
+
+The user subsequently extended this simplification to the application’s quiz and visualization generation prompts: remove arbitrary code-length and answer-length rules, let specialists choose the teaching approach, and allow interactive visuals or simulations when useful. This supersedes the earlier simple-figure-only restriction. Preserve the quiz schema, factual grounding, and visual runtime/rendering requirements.
+
 ## December 7 human evaluation scope
 
 For the December 8 pilot, the user narrowed human evaluation to three participants, each spending ten minutes with each of two papers, followed by a small quiz and survey/feedback. Edward owns this preparation; Ethan is improving the UI and agent, and Veli is evaluating quizzes and visualizations using five papers, LLM rubrics, and deterministic tests. Keep the human evaluation infrastructure separate from their implementation work.
@@ -98,3 +104,11 @@ After local testing and fixes for immediate restarts and saved-session recovery,
 ---
 
 Saved from the project description supplied by the user on November 3, 2026. This file is the durable reference for the project's purpose and goals; update it when the user explicitly changes those goals.
+
+On December 8, the user authorized a fresh **$10 allowance** for rerunning the Paper2Learn versus plain-LLM evaluations, plus the free oracle. Preserve historical charges and unresolved reservations; implement the fresh allowance by adding $10 to the currently encumbered ledger total ($9.4659493), for a cumulative cap of **$19.4659493**. This supersedes the prior $10 cumulative cap.
+
+On December 8, the user authorized adding $10 more to complete both artifact evaluations after fixing judge failures. The cumulative cap is now $29.4659493; preserve all historical charges/reservations. Regrade saved artifacts under the repaired evaluator, without weakening evidence checks.
+
+On December 8, the user expanded the standalone artifact benchmark to eight papers: retain the three existing CS papers, add two CS papers and three biology papers published within the preceding twenty years. This restores biology for the automated artifact benchmark only; the human-study selection stays unchanged. Audit the small quiz correctness difference against source evidence and improve the agent or evaluator where warranted, without weakening scoring or claiming superiority from this small sample.
+
+On December 8, the user approved the additional $20 allowance and starting the frozen eight-paper artifact benchmark with progress updates. The cumulative cap is $49.4659493. Run one generation per case/system/task (64 artifacts), retain the existing bounded judge repairs, preserve prior spending/reservations, and report all outcomes including failures. Report the five newly added papers separately from the earlier development set; do not tune prompts or rubrics in response to final scores.

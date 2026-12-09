@@ -5,37 +5,97 @@
       "id": "attention-scaled-multihead",
       "paper": "../local/pilot/attention/paper.json",
       "background": "A CS undergraduate familiar with vectors, matrices, softmax, and basic neural networks, but unfamiliar with this paper.",
-      "objective": "Explain how queries, keys, and values produce scaled dot-product attention, why scores are scaled by the square root of the key dimension, and how multiple heads combine information from different representation subspaces."
+      "objective": "Help this reader understand attention in the Transformer. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
     },
     {
       "id": "attention-position-masking",
       "paper": "../local/pilot/attention/paper.json",
       "background": "A CS undergraduate familiar with vectors, matrices, softmax, and basic neural networks, but unfamiliar with this paper.",
-      "objective": "Explain how positional encodings supply order information without recurrence, and distinguish encoder self-attention, masked decoder self-attention, and encoder-decoder attention, including why the decoder must not attend to future output positions."
+      "objective": "Help this reader understand how the Transformer processes sequences. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
     },
     {
       "id": "gepa-reflection-loop",
       "paper": "../local/pilot/gepa/paper.json",
       "background": "A CS undergraduate familiar with LLM prompts, tool calls, training versus inference, and basic optimization, but unfamiliar with this paper.",
-      "objective": "Trace GEPA's prompt-improvement loop from sampled execution traces and feedback through natural-language reflection, prompt mutation, and evaluation. Explain what is optimized and distinguish prompt updates from model-weight updates."
+      "objective": "Help this reader understand how GEPA improves prompts. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
     },
     {
       "id": "gepa-pareto-selection",
       "paper": "../local/pilot/gepa/paper.json",
       "background": "A CS undergraduate familiar with LLM prompts, tool calls, training versus inference, and basic optimization, but unfamiliar with this paper.",
-      "objective": "Explain GEPA's instance-level Pareto candidate selection and why retaining candidates that excel on different examples can help search. Explain how its merge operation can combine complementary improvements and distinguish this from always selecting the single highest-average-scoring prompt."
+      "objective": "Help this reader understand how GEPA searches for better solutions. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
     },
     {
       "id": "react-reason-act-observe",
       "paper": "../local/pilot/react/paper.json",
       "background": "A CS undergraduate familiar with LLM prompting, chain-of-thought reasoning, and basic API calls, but unfamiliar with this paper.",
-      "objective": "Explain how ReAct interleaves reasoning, actions, and observations, including how an external observation can revise the next reasoning step or action. Distinguish this process from reasoning-only and acting-only approaches."
+      "objective": "Help this reader understand the main idea behind ReAct. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
     },
     {
       "id": "react-evidence-failure-modes",
       "paper": "../local/pilot/react/paper.json",
       "background": "A CS undergraduate familiar with LLM prompting, chain-of-thought reasoning, and basic API calls, but unfamiliar with this paper.",
-      "objective": "Explain the paper's comparison of ReAct with chain-of-thought on knowledge-intensive tasks: how retrieval can reduce hallucination, how uninformative search results can derail ReAct, and why combining reasoning with and without retrieval can help. Ground the explanation in the reported evidence rather than claiming that ReAct always performs better."
+      "objective": "Help this reader understand when ReAct is useful and where it struggles. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "resnet-residual-learning",
+      "paper": "../local/pilot/resnet/paper.json",
+      "background": "A CS undergraduate familiar with basic neural networks, convolution, gradient-based training, and train/test evaluation, but unfamiliar with this paper.",
+      "objective": "Help this reader understand how residual learning makes deep networks easier to train. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "resnet-depth-evidence",
+      "paper": "../local/pilot/resnet/paper.json",
+      "background": "A CS undergraduate familiar with basic neural networks, convolution, gradient-based training, and train/test evaluation, but unfamiliar with this paper.",
+      "objective": "Help this reader understand what the ResNet experiments show about network depth and performance. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "raft-replicated-log",
+      "paper": "../local/pilot/raft/paper.json",
+      "background": "A CS undergraduate familiar with processes, messages, logs, and basic server failures, but unfamiliar with consensus algorithms and this paper.",
+      "objective": "Help this reader understand how Raft keeps a replicated log consistent. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "raft-failures-safety",
+      "paper": "../local/pilot/raft/paper.json",
+      "background": "A CS undergraduate familiar with processes, messages, logs, and basic server failures, but unfamiliar with consensus algorithms and this paper.",
+      "objective": "Help this reader understand how Raft handles failures while preserving safety. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "crispr-human-rna-guided-editing",
+      "paper": "../local/pilot/crispr-human/paper.json",
+      "background": "A biology undergraduate familiar with DNA, RNA, proteins, gene expression, and basic experimental controls, but unfamiliar with this paper.",
+      "objective": "Help this reader understand how RNA-guided Cas9 enables genome editing in human cells. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "crispr-human-evidence-limitations",
+      "paper": "../local/pilot/crispr-human/paper.json",
+      "background": "A biology undergraduate familiar with DNA, RNA, proteins, gene expression, and basic experimental controls, but unfamiliar with this paper.",
+      "objective": "Help this reader understand the experiments supporting RNA-programmed editing and the limits of what they establish. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "ltee-historical-contingency",
+      "paper": "../local/pilot/ltee/paper.json",
+      "background": "A biology undergraduate familiar with mutation, natural selection, bacterial growth, and basic experimental controls, but unfamiliar with this paper.",
+      "objective": "Help this reader understand historical contingency in the evolution of a new biological capability. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "ltee-replay-evidence",
+      "paper": "../local/pilot/ltee/paper.json",
+      "background": "A biology undergraduate familiar with mutation, natural selection, bacterial growth, and basic experimental controls, but unfamiliar with this paper.",
+      "objective": "Help this reader understand how replaying evolution tests competing explanations for evolutionary innovation. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "alphafold-structure-prediction",
+      "paper": "../local/pilot/alphafold/paper.json",
+      "background": "A biology undergraduate familiar with protein sequences, three-dimensional protein structure, sequence alignment, and the basic idea of a trained predictive model, but unfamiliar with this paper.",
+      "objective": "Help this reader understand how AlphaFold predicts protein structures. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
+    },
+    {
+      "id": "alphafold-accuracy-confidence",
+      "paper": "../local/pilot/alphafold/paper.json",
+      "background": "A biology undergraduate familiar with protein sequences, three-dimensional protein structure, sequence alignment, and the basic idea of a trained predictive model, but unfamiliar with this paper.",
+      "objective": "Help this reader understand what the paper establishes about prediction accuracy and confidence, and where limitations remain. Choose the concepts, examples, and teaching approach that would be most useful for this reader."
     }
   ]
 }

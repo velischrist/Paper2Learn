@@ -4,7 +4,7 @@ import hashlib
 
 from . import BACKEND, ROOT
 
-VERSION = "2"
+VERSION = "4"
 
 
 def identity() -> dict:

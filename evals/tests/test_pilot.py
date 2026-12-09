@@ -62,3 +62,25 @@ def test_download_cache_and_extraction_integrity(tmp_path, monkeypatch):
     pdf.write_bytes(b"not the expected paper")
     with pytest.raises(ValueError, match="checksum mismatch"):
         pilot.prepare_pilot(shared, local)
+
+
+def test_expanded_benchmark_coverage_and_pins():
+    """Catch missing/duplicate cases or unpinned additions without downloading papers."""
+    from collections import Counter
+    from pathlib import Path
+    sources = read(pilot.PILOT / "sources.json")["papers"]
+    cases = read(pilot.PILOT / "cases.json")["cases"]
+    ids = {source["id"] for source in sources}
+    assert len(ids) == len(sources) == 8
+    assert Counter(source["domain"] for source in sources) == {"computer_science": 5, "biology": 3}
+    assert len({case["id"] for case in cases}) == len(cases) == 16
+    assert Counter(Path(case["paper"]).parent.name for case in cases) == {paper_id: 2 for paper_id in ids}
+    for source in sources:
+        assert source["pdf_url"].startswith("https://")
+        assert source["pages"] > 0
+        for field in ("sha256", "passages_sha256"):
+            assert len(source[field]) == 64
+            int(source[field], 16)
+        if source["id"] not in {"attention", "gepa", "react"}:
+            assert 2007 <= source["publication_year"] <= 2026
+            assert source["venue"] and source["version"]

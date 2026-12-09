@@ -2,9 +2,9 @@
 
 These two fully automated evals compare Paper2Learn's quiz/visual generators with a single-call LLM baseline. **Harbor 0.25.0 owns jobs, trials, scheduling, timeouts, retries, resume, regrading, artifact collection, and result aggregation.** The code here supplies the task data, two agent adapters, and a verifier using our quiz checks, browser checks, and LLM rubrics. There are no human ratings or annotation approvals.
 
-This is an artifact-quality benchmark. It does not measure the full teacher conversation, actual learning gains, or enjoyment.
+This measures quiz quality, visualization scientific correctness, and artifact reliability. It does not measure overall visualization quality, the full teacher conversation, actual learning gains, or enjoyment.
 
-**Read [EVALUATION.md](EVALUATION.md) for the measurement definitions, limitations, rubric rationale, and how to compare agent improvements.** The exact judge instructions are [quiz](rubrics/quiz.txt) and [visual](rubrics/visual.txt). Current evaluator protocol: **2**; the original paid pilot used an earlier protocol.
+**Read [EVALUATION.md](EVALUATION.md) for the measurement definitions, limitations, rubric rationale, and how to compare agent improvements.** The exact judge instructions are [quiz](rubrics/quiz.txt) and [visual](rubrics/visual.txt). Current evaluator protocol: **4**, which limits visualization judging to scientific correctness. The quiz rubric and automated checks are unchanged.
 
 ## Install and run the free demo
 
@@ -36,11 +36,11 @@ PYTHONPATH=. uv run --project backend --group eval harbor run --config evals/res
 PYTHONPATH=. uv run --project backend --group eval harbor run --config evals/results/harbor-oracle/visual.json
 ```
 
-Each job should have `oracle_pass=1` and zero model calls/cost. Fixed judge replies test validation only; they are excluded from LLM-quality metrics. This uses a dedicated synthetic case, not reference solutions for the six real-paper cases.
+Each job should have `oracle_pass=1` and zero model calls/cost. Fixed judge replies test validation only; they are excluded from LLM-quality metrics. This uses a dedicated synthetic case, not reference solutions for the real-paper cases.
 
 ## Prepare real papers
 
-The selected team pilot is **Attention Is All You Need, GEPA, and ReAct**. Its six cases and pinned source manifest are versioned in [datasets/pilot/](datasets/pilot/README.md). Teammates can download and prepare the identical inputs without API calls:
+The expanded benchmark retains **Attention Is All You Need, GEPA, and ReAct** and adds **two CS and three biology papers**, for eight papers and sixteen cases. Its cases and pinned source manifest are versioned in [datasets/pilot/](datasets/pilot/README.md). Teammates can download and prepare the identical inputs without API calls:
 
 ```sh
 uv run --project backend --group eval python -m evals.pilot
@@ -110,11 +110,11 @@ Use the exported job configs: the task's shell verifier intentionally fails if s
 | Eval | Programmatic checks | Text-only LLM rubric (1–4) |
 | --- | --- | --- |
 | Quiz | Exactly three questions; four nonempty distinct options; integer answer key 0–3; nonempty question/explanation; normalized duplicate detection; optional citation IDs | Correctness, unambiguity, learning value, distractor quality; averaged over the three questions |
-| Visual | Schema; rendering at 700/360 px; script errors, blank output, overflow, math failures; bounded control exercises | Scientific correctness, objective alignment, explanatory clarity from code/caption and the paper |
+| Visual | Schema; rendering at 700/360 px; script errors, blank output, overflow, math failures; bounded control exercises | Scientific correctness only, from code/caption and the paper |
 
 Rubric anchors: **1 = seriously flawed, 2 = substantial weaknesses, 3 = adequate with minor issues, 4 = strong**, with dimension-specific definitions. Factual judgments require supporting passage IDs and exact source quotes. Deductions require exact artifact excerpts and concrete issues consistent with the score. Missing evidence permits abstention; malformed judgments and abstentions are unscored, never silently passed. Judge prompts exclude system/model identity and treat paper/artifact content as untrusted data. The rubric and raw replies are saved. Quote validation establishes traceability, not the truth of the judge's reasoning.
 
-The visual judge does not see screenshots. Rendered aesthetics and visual usefulness are not scored. Screenshots are diagnostics, not rating forms. A missing browser is `not_evaluated`, never a rendering pass.
+The visual judge does not see screenshots. Objective alignment, explanatory clarity, rendered aesthetics, and visual usefulness are not scored. An accurate but off-topic or unhelpful visual can score well; scientific correctness is not overall quality. Screenshots are diagnostics, not rating forms. A missing browser is `not_evaluated`, never a rendering pass.
 
 ### Read Harbor's results
 
@@ -156,7 +156,7 @@ PYTHONPATH=. uv run --project backend --group eval harbor job regrade \
   --jobs-dir evals/results/pilot/jobs --job-name pilot-quiz-regraded
 ```
 
-Regrading real artifacts makes fresh judge calls and spends credits, but never regenerates artifacts. To use a new rubric, judge model, or updated reference notes, export a new task set with the same cases/generator settings and supply its task directory with `--task-path`. Preserve the original generator identity when regrading old artifacts. A source fingerprint rejects generation after app code, generator prompts, or dependencies have changed since export. An evaluator fingerprint also rejects changed checks/rubrics, including during resume. Harbor separately locks task inputs and records agent versions. Use a new export for changed code. Original pilot scores must not be mixed with protocol 2 scores; regrade both comparison sets under the same protocol when authorized.
+Regrading real artifacts makes fresh judge calls and spends credits, but never regenerates artifacts. To use a new rubric, judge model, or updated reference notes, export a new task set with the same cases/generator settings and supply its task directory with `--task-path`. Preserve the original generator identity when regrading old artifacts. A source fingerprint rejects generation after app code, generator prompts, or dependencies have changed since export. An evaluator fingerprint also rejects changed checks/rubrics, including during resume. Harbor separately locks task inputs and records agent versions. Use a new export for changed code. Original pilot and protocol 2/3 visualization scores must not be mixed with protocol 4 scores; regrade both comparison sets under the same protocol when authorized. Existing results are preserved; this rubric change does not run paid regrading.
 
 ## Tests and migration
 
@@ -167,3 +167,8 @@ uv run --project backend --group eval python -m pytest evals/tests -q
 Tests use temporary ledgers and fake provider responses. They cover quiz validity, render failures, source isolation, one-call baseline behavior, real budgeted transport wiring, Harbor task/config validation, adapter/verifier interfaces, artifact integrity, missing browsers, model mismatch, and invalid judges. Browser tests explicitly skip when a browser cannot launch. Demo Harbor jobs exercise native Docker orchestration without paid calls.
 
 The former `evals/runner.py`, `evals/report.py`, and `generate`/`score`/`report` commands are removed. Old custom-run artifacts remain as historical files and are not Harbor jobs. Export a new Harbor dataset to use the current workflow. No human evaluation is required at any stage.
+
+
+### Protocol 4 judge reliability
+
+Judge calls preserve shared JSON-schema references and use an 8,000-token output allowance. An explicit evidence checklist clarifies citation/quote consistency. A failed mechanical validation permits at most two feedback-based repairs using the original paper and artifact; all calls remain traced and budgeted. The scientific/quiz rubrics and strict evidence validation are unchanged. Valid judgments and explicit abstentions are not retried. Exhausted invalid replies remain unscored, and budget failures remain visible. Regrade both systems under this protocol when comparing scores; do not mix earlier judge runs with these results.
