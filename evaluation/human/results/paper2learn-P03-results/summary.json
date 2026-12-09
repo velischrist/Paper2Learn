@@ -1,0 +1,960 @@
+{
+  "generated_at": "2026-12-09T03:18:49.751141+00:00",
+  "demo": false,
+  "participants_enrolled": 1,
+  "participants_complete": 1,
+  "paper_sessions_started": 2,
+  "paper_sessions_complete": 2,
+  "participants_with_paired_scores": 1,
+  "paper_sessions_with_paired_scores": 2,
+  "interpretation": "Exploratory within-participant pilot comparing Paper2Learn with a basic paper chatbot. Each participant uses each condition on a different paper; paper, prior knowledge, order, and unequal assignment can explain differences. Paper sessions from the same person are correlated. Identical pre/post questions can cause practice effects. Gain uses only the four repeated questions. Post-only application scores are reported separately; they have no pretest and are not learning gains or a correction for pretest exposure. Report individual contrasts descriptively; no causal, general superiority, retention, or significance claim is supported. Skipped items make a total score and paired gain unavailable; explicit 'dont_know' counts as incorrect. Gain contrasts require both completed paper blocks and complete pre/post assessments; rating contrasts require both ratings. Ratings are custom items, not a validated composite scale.",
+  "papers": {
+    "resnet": {
+      "title": "Deep Residual Learning for Image Recognition",
+      "note": "Combines conditions; use by_paper_condition for the condition breakdown.",
+      "n_participants": 1,
+      "paired_scores": [
+        {
+          "participant_id": "P03",
+          "condition": "baseline",
+          "pre_score": 0,
+          "post_score": 1,
+          "gain_points": 1
+        }
+      ],
+      "gain_points": {
+        "n": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "max": 1
+      },
+      "application_score": {
+        "n": 1,
+        "mean": 3,
+        "median": 3,
+        "min": 3,
+        "max": 3
+      },
+      "application_scores": [
+        {
+          "participant_id": "P03",
+          "condition": "baseline",
+          "application_score": 3,
+          "application_correct": 3,
+          "application_answered": 4,
+          "application_total": 4
+        }
+      ],
+      "ratings": {
+        "confidence": {
+          "n": 1,
+          "mean": 3,
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 1,
+            "4": 0,
+            "5": 0
+          }
+        },
+        "clarity": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "ease": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "enjoyment": {
+          "n": 1,
+          "mean": 3,
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 1,
+            "4": 0,
+            "5": 0
+          }
+        },
+        "reuse": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "background_fit": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        }
+      },
+      "learning_seconds": {
+        "n": 1,
+        "mean": 600,
+        "median": 600,
+        "min": 600,
+        "max": 600
+      }
+    },
+    "attention": {
+      "title": "Attention Is All You Need",
+      "note": "Combines conditions; use by_paper_condition for the condition breakdown.",
+      "n_participants": 1,
+      "paired_scores": [
+        {
+          "participant_id": "P03",
+          "condition": "paper2learn",
+          "pre_score": 0,
+          "post_score": 4,
+          "gain_points": 4
+        }
+      ],
+      "gain_points": {
+        "n": 1,
+        "mean": 4,
+        "median": 4,
+        "min": 4,
+        "max": 4
+      },
+      "application_score": {
+        "n": 1,
+        "mean": 4,
+        "median": 4,
+        "min": 4,
+        "max": 4
+      },
+      "application_scores": [
+        {
+          "participant_id": "P03",
+          "condition": "paper2learn",
+          "application_score": 4,
+          "application_correct": 4,
+          "application_answered": 4,
+          "application_total": 4
+        }
+      ],
+      "ratings": {
+        "confidence": {
+          "n": 1,
+          "mean": 3,
+          "median": 3,
+          "min": 3,
+          "max": 3,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 1,
+            "4": 0,
+            "5": 0
+          }
+        },
+        "clarity": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "ease": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "enjoyment": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "reuse": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4,
+          "counts": {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 1,
+            "5": 0
+          }
+        },
+        "background_fit": {
+          "n": 1,
+          "mean": 2,
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "counts": {
+            "1": 0,
+            "2": 1,
+            "3": 0,
+            "4": 0,
+            "5": 0
+          }
+        }
+      },
+      "learning_seconds": {
+        "n": 1,
+        "mean": 600,
+        "median": 600,
+        "min": 600,
+        "max": 600
+      }
+    }
+  },
+  "by_paper_condition": {
+    "resnet": {
+      "baseline": {
+        "n_participants": 1,
+        "paired_scores": [
+          {
+            "participant_id": "P03",
+            "condition": "baseline",
+            "pre_score": 0,
+            "post_score": 1,
+            "gain_points": 1
+          }
+        ],
+        "gain_points": {
+          "n": 1,
+          "mean": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1
+        },
+        "application_score": {
+          "n": 1,
+          "mean": 3,
+          "median": 3,
+          "min": 3,
+          "max": 3
+        },
+        "application_scores": [
+          {
+            "participant_id": "P03",
+            "condition": "baseline",
+            "application_score": 3,
+            "application_correct": 3,
+            "application_answered": 4,
+            "application_total": 4
+          }
+        ],
+        "ratings": {
+          "confidence": {
+            "n": 1,
+            "mean": 3,
+            "median": 3,
+            "min": 3,
+            "max": 3,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 1,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "clarity": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "ease": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "enjoyment": {
+            "n": 1,
+            "mean": 3,
+            "median": 3,
+            "min": 3,
+            "max": 3,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 1,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "reuse": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "background_fit": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          }
+        },
+        "learning_seconds": {
+          "n": 1,
+          "mean": 600,
+          "median": 600,
+          "min": 600,
+          "max": 600
+        }
+      },
+      "paper2learn": {
+        "n_participants": 0,
+        "paired_scores": [],
+        "gain_points": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "application_score": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "application_scores": [],
+        "ratings": {
+          "confidence": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "clarity": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "ease": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "enjoyment": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "reuse": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "background_fit": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          }
+        },
+        "learning_seconds": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    "attention": {
+      "baseline": {
+        "n_participants": 0,
+        "paired_scores": [],
+        "gain_points": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "application_score": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null
+        },
+        "application_scores": [],
+        "ratings": {
+          "confidence": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "clarity": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "ease": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "enjoyment": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "reuse": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "background_fit": {
+            "n": 0,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "max": null,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          }
+        },
+        "learning_seconds": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "min": null,
+          "max": null
+        }
+      },
+      "paper2learn": {
+        "n_participants": 1,
+        "paired_scores": [
+          {
+            "participant_id": "P03",
+            "condition": "paper2learn",
+            "pre_score": 0,
+            "post_score": 4,
+            "gain_points": 4
+          }
+        ],
+        "gain_points": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4
+        },
+        "application_score": {
+          "n": 1,
+          "mean": 4,
+          "median": 4,
+          "min": 4,
+          "max": 4
+        },
+        "application_scores": [
+          {
+            "participant_id": "P03",
+            "condition": "paper2learn",
+            "application_score": 4,
+            "application_correct": 4,
+            "application_answered": 4,
+            "application_total": 4
+          }
+        ],
+        "ratings": {
+          "confidence": {
+            "n": 1,
+            "mean": 3,
+            "median": 3,
+            "min": 3,
+            "max": 3,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 1,
+              "4": 0,
+              "5": 0
+            }
+          },
+          "clarity": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "ease": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "enjoyment": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "reuse": {
+            "n": 1,
+            "mean": 4,
+            "median": 4,
+            "min": 4,
+            "max": 4,
+            "counts": {
+              "1": 0,
+              "2": 0,
+              "3": 0,
+              "4": 1,
+              "5": 0
+            }
+          },
+          "background_fit": {
+            "n": 1,
+            "mean": 2,
+            "median": 2,
+            "min": 2,
+            "max": 2,
+            "counts": {
+              "1": 0,
+              "2": 1,
+              "3": 0,
+              "4": 0,
+              "5": 0
+            }
+          }
+        },
+        "learning_seconds": {
+          "n": 1,
+          "mean": 600,
+          "median": 600,
+          "min": 600,
+          "max": 600
+        }
+      }
+    }
+  },
+  "participant_contrasts": [
+    {
+      "participant_id": "P03",
+      "participant_status": "complete",
+      "baseline_paper_id": "resnet",
+      "paper2learn_paper_id": "attention",
+      "baseline_gain_points": 1,
+      "paper2learn_gain_points": 4,
+      "gain_difference_points": 3,
+      "rating_differences": {
+        "confidence": 0,
+        "clarity": 0,
+        "ease": 0,
+        "enjoyment": 1,
+        "reuse": 0,
+        "background_fit": -2
+      },
+      "preferred_approach": "paper2learn"
+    }
+  ],
+  "paper2learn_preferences_join": {
+    "source": {
+      "filename": "paper2learn.json",
+      "sha256": "aafc68f7d0dfc883c4f6a066b26bd8ed45e98181bc50c3c1c2b528eb69b2e48d"
+    },
+    "matched_paper_sessions": 1,
+    "unmatched_session_ids": [],
+    "preferences_unavailable_session_ids": [],
+    "unreferenced_export_sessions": 0,
+    "note": "Optional join by linked Paper2Learn session ID, only for the paper2learn condition. Initial/final tools are available selections, not evidence of use. Preference changes include tool and color edits, not a detailed interaction history. Missing or legacy preferences remain null; unreferenced app sessions are not imported."
+  },
+  "allocation": {
+    "planned": {
+      "participants": 6,
+      "paper_condition": {
+        "attention": {
+          "baseline": 3,
+          "paper2learn": 3
+        },
+        "resnet": {
+          "baseline": 3,
+          "paper2learn": 3
+        }
+      },
+      "paper_first": {
+        "attention": 4,
+        "resnet": 2
+      },
+      "condition_first": {
+        "baseline": 3,
+        "paper2learn": 3
+      },
+      "sequence_counts": {
+        "attention/baseline": 2,
+        "attention/paper2learn": 2,
+        "resnet/baseline": 1,
+        "resnet/paper2learn": 1
+      },
+      "balanced": {
+        "within_each_paper": true,
+        "paper_first": false,
+        "condition_first": true,
+        "four_sequences": false
+      },
+      "fully_balanced": false
+    },
+    "enrolled": {
+      "participants": 1,
+      "paper_condition": {
+        "attention": {
+          "baseline": 0,
+          "paper2learn": 1
+        },
+        "resnet": {
+          "baseline": 1,
+          "paper2learn": 0
+        }
+      },
+      "paper_first": {
+        "attention": 0,
+        "resnet": 1
+      },
+      "condition_first": {
+        "baseline": 1,
+        "paper2learn": 0
+      },
+      "sequence_counts": {
+        "attention/baseline": 0,
+        "attention/paper2learn": 0,
+        "resnet/baseline": 1,
+        "resnet/paper2learn": 0
+      },
+      "balanced": {
+        "within_each_paper": false,
+        "paper_first": false,
+        "condition_first": false,
+        "four_sequences": false
+      },
+      "fully_balanced": false
+    },
+    "completed": {
+      "participants": 1,
+      "paper_condition": {
+        "attention": {
+          "baseline": 0,
+          "paper2learn": 1
+        },
+        "resnet": {
+          "baseline": 1,
+          "paper2learn": 0
+        }
+      },
+      "paper_first": {
+        "attention": 0,
+        "resnet": 1
+      },
+      "condition_first": {
+        "baseline": 1,
+        "paper2learn": 0
+      },
+      "sequence_counts": {
+        "attention/baseline": 0,
+        "attention/paper2learn": 0,
+        "resnet/baseline": 1,
+        "resnet/paper2learn": 0
+      },
+      "balanced": {
+        "within_each_paper": false,
+        "paper_first": false,
+        "condition_first": false,
+        "four_sequences": false
+      },
+      "fully_balanced": false
+    },
+    "note": "Enrolled counts describe assigned sequences, including unfinished sessions. Completed counts include only participants who finished both papers and the final survey."
+  },
+  "contrast_summary": {
+    "direction": "Paper2Learn minus basic paper chatbot; each uses a different paper.",
+    "gain_difference_points": {
+      "n": 1,
+      "mean": 3,
+      "median": 3,
+      "min": 3,
+      "max": 3
+    },
+    "rating_differences": {
+      "confidence": {
+        "n": 1,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "clarity": {
+        "n": 1,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "ease": {
+        "n": 1,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "enjoyment": {
+        "n": 1,
+        "mean": 1,
+        "median": 1,
+        "min": 1,
+        "max": 1
+      },
+      "reuse": {
+        "n": 1,
+        "mean": 0,
+        "median": 0,
+        "min": 0,
+        "max": 0
+      },
+      "background_fit": {
+        "n": 1,
+        "mean": -2,
+        "median": -2,
+        "min": -2,
+        "max": -2
+      }
+    },
+    "preference_counts": {
+      "baseline": 0,
+      "paper2learn": 1,
+      "same": 0,
+      "unsure": 0
+    },
+    "preferences_skipped_or_not_reached": 0
+  }
+}

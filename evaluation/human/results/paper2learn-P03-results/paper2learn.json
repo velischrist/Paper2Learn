@@ -1,0 +1,152 @@
+{
+  "sessions": [
+    {
+      "session_id": "94954510e6a649b6805e295c669b384a",
+      "paper_title": "Attention Is All You Need",
+      "page_count": 15,
+      "status": "ready",
+      "mock": false,
+      "learner_messages": 11,
+      "tools": {
+        "initial": [
+          "visual",
+          "primer",
+          "quiz",
+          "picture"
+        ],
+        "final": [
+          "visual",
+          "primer",
+          "quiz",
+          "picture"
+        ],
+        "theme": "blue",
+        "changes": 0
+      },
+      "feedback": null,
+      "quiz_attempts": [],
+      "generations": [
+        {
+          "kind": "personalize",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 8.38,
+          "succeeded": true,
+          "input_tokens": 6111,
+          "output_tokens": 748
+        },
+        {
+          "kind": "guide",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 19.72,
+          "succeeded": true,
+          "input_tokens": 17063,
+          "output_tokens": 2195
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 8.53,
+          "succeeded": true,
+          "input_tokens": 10169,
+          "output_tokens": 758
+        },
+        {
+          "kind": "primer",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 44.11,
+          "succeeded": true,
+          "input_tokens": 35905,
+          "output_tokens": 4990
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 50.95,
+          "succeeded": true,
+          "input_tokens": 49696,
+          "output_tokens": 5580
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 5.76,
+          "succeeded": true,
+          "input_tokens": 16390,
+          "output_tokens": 596
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 6.33,
+          "succeeded": true,
+          "input_tokens": 21596,
+          "output_tokens": 598
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 4.95,
+          "succeeded": true,
+          "input_tokens": 12593,
+          "output_tokens": 435
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 5.79,
+          "succeeded": true,
+          "input_tokens": 13139,
+          "output_tokens": 692
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 6.76,
+          "succeeded": true,
+          "input_tokens": 29730,
+          "output_tokens": 615
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 3.9,
+          "succeeded": true,
+          "input_tokens": 16336,
+          "output_tokens": 347
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 4.47,
+          "succeeded": true,
+          "input_tokens": 16789,
+          "output_tokens": 435
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5",
+          "seconds": 3.67,
+          "succeeded": true,
+          "input_tokens": 17329,
+          "output_tokens": 381
+        },
+        {
+          "kind": "quiz",
+          "model": "anthropic/claude-opus-5.5",
+          "seconds": 14.13,
+          "succeeded": true,
+          "input_tokens": 16067,
+          "output_tokens": 1520
+        },
+        {
+          "kind": "teacher_turn",
+          "model": "anthropic/claude-sonnet-5.5, anthropic/claude-opus-5.5",
+          "seconds": 18.16,
+          "succeeded": true,
+          "input_tokens": 52073,
+          "output_tokens": 1758
+        }
+      ]
+    }
+  ]
+}
