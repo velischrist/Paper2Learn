@@ -2,8 +2,6 @@
 
 Upload a research paper and talk it through with an AI teacher. The chat is the main view. Beside it is a learning panel where you can switch between a guide to the paper, the PDF, and what the teacher makes for you: visuals, quizzes, equation breakdowns, big pictures, primers and Linkup puzzles.
 
-This is a course project for local use and small pilot studies. It has no user accounts, so don't put it on the public internet.
-
 ## Quick start
 
 You need:
