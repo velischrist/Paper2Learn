@@ -1,4 +1,4 @@
-"""Free local tests: python3 -m unittest discover -s evaluation/human -p test_server.py -v."""
+"""Free local tests: python3 -m unittest discover -s human_study -p test_server.py -v."""
 
 import copy
 import csv

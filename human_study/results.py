@@ -16,7 +16,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BACKEND = HERE.parent.parent / "backend"
+BACKEND = HERE.parent / "backend"
 STAGES = ("paper_intro", "pre", "ready", "learning", "learning_notes", "post", "application", "survey")
 
 

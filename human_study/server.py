@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local human-pilot runner. Assessment responses are never sent to a model.
 
-Run ``python3 evaluation/human/server.py --help`` for the facilitator commands.
+Run ``python3 human_study/server.py --help`` for the facilitator commands.
 The participant flow hides answer keys and scores. Self-serve preparation is optional.
 """
 

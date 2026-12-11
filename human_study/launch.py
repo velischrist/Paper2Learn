@@ -22,7 +22,7 @@ from dotenv import load_dotenv, set_key
 from server import Study, StudyError, configure_participants, validate_config
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parent
 BACKEND = ROOT / "backend"
 
 
@@ -37,15 +37,15 @@ def ensure_key(demo):
         os.environ["PAPER2LEARN_MOCK_LLM"] = "true"
         return
     if os.environ.get("PAPER2LEARN_MOCK_LLM", "").lower() in ("true", "1", "yes"):
-        raise RuntimeError("Mock mode is enabled in your environment or backend/.env. Use ./study.sh --demo for a rehearsal, or disable PAPER2LEARN_MOCK_LLM for real responses.")
+        raise RuntimeError("Mock mode is enabled in your environment or backend/.env. Use ./human_study/study.sh --demo for a rehearsal, or disable PAPER2LEARN_MOCK_LLM for real responses.")
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
         if not sys.stdin.isatty():
-            raise RuntimeError("Run ./study.sh in a terminal to enter your OpenRouter API key, or set OPENROUTER_API_KEY in backend/.env.")
+            raise RuntimeError("Run ./human_study/study.sh in a terminal to enter your OpenRouter API key, or set OPENROUTER_API_KEY in backend/.env.")
         print("Enter the OpenRouter API key provided for this study (or your own key with credit).")
         key = getpass.getpass("OpenRouter API key (hidden): ").strip()
         if not key or any(c.isspace() for c in key):
-            raise RuntimeError("The key was empty or contained spaces. Run ./study.sh again to re-enter it.")
+            raise RuntimeError("The key was empty or contained spaces. Run ./human_study/study.sh again to re-enter it.")
         # python-dotenv quotes safely, preserving the other local settings.
         set_key(str(path), "OPENROUTER_API_KEY", key, quote_mode="always")
         path.chmod(0o600)
@@ -82,7 +82,7 @@ class Services:
     def check(self):
         for name, child in self.children:
             if child.poll() is not None:
-                raise RuntimeError(f"{name} stopped. Check the error above, then run ./study.sh again. Your saved study progress is kept.")
+                raise RuntimeError(f"{name} stopped. Check the error above, then run ./human_study/study.sh again. Your saved study progress is kept.")
 
     def ready(self, name, url, timeout=60):
         deadline = time.monotonic() + timeout
@@ -95,7 +95,7 @@ class Services:
             except (URLError, OSError):
                 pass
             time.sleep(0.25)
-        raise RuntimeError(f"{name} did not become ready. Check the terminal output and run ./study.sh again.")
+        raise RuntimeError(f"{name} did not become ready. Check the terminal output and run ./human_study/study.sh again.")
 
     def close(self):
         # Each service owns its process group; this also stops dev.sh's children.

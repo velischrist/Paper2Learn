@@ -4,42 +4,46 @@ A local pilot for December 8, 2026: a configurable number of participants, two C
 
 The kit runs alongside the main app. The baseline shares the existing backend dependencies and model/budget transport. The questionnaire never sends assessment questions to a model; automatic preparation uploads only the assigned source PDF and learner background to the assigned learning app.
 
-The study is optional. For ordinary Paper2Learn use, run only `./dev.sh` and open port 5173; the app has no dependency on this runner and no required study questionnaire. For the study, use `./study.sh` and enter through port 8766.
+The study is optional. For ordinary Paper2Learn use, run only `./dev.sh` and open port 5173; the app has no dependency on this runner and no required study questionnaire. For the study, use `./human_study/study.sh` and enter through port 8766.
 
 ## Self-serve setup for participants
+
+For participants, see the [setup guide](participant_guide/survey.md), [printable guide](participant_guide/survey.pdf), and [video walkthrough](participant_guide/study-walkthrough.mp4).
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js 20+ with npm](https://nodejs.org/en/download), and have Git and curl available. Use macOS, Linux, or WSL on Windows. Then:
 
 ```sh
 git clone https://github.com/velischrist/Paper2Learn.git
 cd Paper2Learn
-./study.sh
+./human_study/study.sh
 ```
 
 The launcher asks for an OpenRouter key if one is not already configured, saves it locally in ignored `backend/.env`, installs project dependencies, caches the two study PDFs, starts the apps and study, and opens **http://127.0.0.1:8766**. Obtain the key from your inviter or use your own key with credit. Keep this terminal open throughout the study. First-run dependency installs can take several minutes. If a prerequisite is missing, the launcher explains what to install; it does not install system-wide tools automatically.
 
-Use **the participant code assigned by the person who invited you**. Each local installation knows only its own responses, so everyone must receive a unique code from a shared team list. The launcher offers P01–P06 by default. The team may use `./study.sh --participants 4` (or another count); distribute the same command, repository revision and participant plan to everyone. A code chooses both paper/condition orderings automatically.
+Use **the participant code assigned by the person who invited you**. Each local installation knows only its own responses, so everyone must receive a unique code from a shared team list. The launcher offers P01–P06 by default. The team may use `./human_study/study.sh --participants 4` (or another count); distribute the same command, repository revision and participant plan to everyone. A code chooses both paper/condition orderings automatically.
 
-After each prequiz, preparation creates a fresh session with the correct PDF and the same background description for both approaches. Wait until preparation finishes, then click **Start learning**. That one button starts the timer and opens the assigned learning page in the same tab. A countdown is visible inside both learning apps. At the deadline, the page hides the paper, conversation, and artifacts and returns to the study for the interruption note and postquiz. Reopening or reloading a linked session does not extend its window; the backend also denies content and new actions outside the saved learning period. No uploads or session-link copying are needed. Source PDFs are pinned to Attention v7 and ResNet v1, verified against committed SHA-256 hashes, and cached in ignored `evaluation/human/paper-cache/`. The interface keeps the source content locked until the prequiz is submitted and Start learning is clicked. Personalized guides are generated fresh; earlier participants' conversations and quizzes are not reused. Initial preparation is outside the ten minutes; generation requested while learning counts toward the timer.
+After each prequiz, preparation creates a fresh session with the correct PDF and the same background description for both approaches. Wait until preparation finishes, then click **Start learning**. That one button starts the timer and opens the assigned learning page in the same tab. A countdown is visible inside both learning apps. At the deadline, the page hides the paper, conversation, and artifacts and returns to the study for the interruption note and postquiz. Reopening or reloading a linked session does not extend its window; the backend also denies content and new actions outside the saved learning period. No uploads or session-link copying are needed. Source PDFs are pinned to Attention v7 and ResNet v1, verified against committed SHA-256 hashes, and cached in ignored `human_study/paper-cache/`. The interface keeps the source content locked until the prequiz is submitted and Start learning is clicked. Personalized guides are generated fresh; earlier participants' conversations and quizzes are not reused. Initial preparation is outside the ten minutes; generation requested while learning counts toward the timer.
 
 At completion, or after stopping early, click **Download results ZIP** and send the file to **the person who invited you**. The file is not uploaded automatically. No repository write access or Git push is needed. Download again if needed. The ZIP contains only this participant's responses, scores, survey, linked app metrics, and provenance; it excludes API keys, resume credentials, raw databases, PDFs, chat text, and unrelated sessions. If app metrics cannot be read, the download still preserves responses and lists the missing metrics in its manifest. Keep the local files so a later download can include recovered metrics.
 
-Press `Ctrl+C` to stop all services. Restart the same command and use the same browser to resume. Submitted steps and prepared session IDs persist; the browser also keeps unsaved form drafts. Real self-serve responses are in `evaluation/human/data/selfserve-v6/`. Rehearsals use `evaluation/human/demo-data/selfserve-v6/`, including separate mock app data. Ordinary real app sessions continue using the existing app data directory and cumulative budget ledger.
+If you started a study before the folder rename, keep its data in place. From the repository root, resume it with `./human_study/study.sh --data-dir evaluation/human/data/selfserve-v6`, or `./human_study/study.sh --demo --data-dir evaluation/human/demo-data/selfserve-v6` for a rehearsal. Use the original participant count, browser, and ports. Existing learning sessions refer to the study database by its absolute path.
+
+Press `Ctrl+C` to stop all services. Restart the same command and use the same browser to resume. Submitted steps and prepared session IDs persist; the browser also keeps unsaved form drafts. Real self-serve responses are in `human_study/data/selfserve-v6/`. Rehearsals use `human_study/demo-data/selfserve-v6/`, including separate mock app data. Ordinary real app sessions continue using the existing app data directory and cumulative budget ledger.
 
 ```sh
 # Free rehearsal; fake content and clearly labeled demo results.
-./study.sh --demo
+./human_study/study.sh --demo
 
 # Print the URL instead of opening a browser automatically.
-./study.sh --demo --no-open
+./human_study/study.sh --demo --no-open
 
 # New rehearsal folder, without deleting previous attempts.
-./study.sh --demo --data-dir /tmp/paper2learn-rehearsal
+./human_study/study.sh --demo --data-dir /tmp/paper2learn-rehearsal
 ```
 
 For a quick rehearsal, use **Return to study** in the learning-page countdown, then expand **Need to finish before the timer ends?** and enter “Testing the workflow”; this lets you continue without waiting ten minutes. Use the full time for real participants. Each study database has its own browser resume state. Switching between rehearsal, real data, or another data folder preserves the earlier session and shows the correct session or a fresh welcome screen automatically. Older saved links are checked before migration; a missing old session does not block enrollment. A temporary connection failure keeps the saved session and drafts available for retry.
 
-Use `--port`, `--baseline-port`, `--backend-port`, and `--frontend-port` if the default ports are occupied. Restore the same ports on resume because the saved study records the assigned app origins. All services bind locally. `./study.sh --help` lists options. Real preparation uses the configured OpenRouter models and existing spending cap; `--demo` never calls a paid model.
+Use `--port`, `--baseline-port`, `--backend-port`, and `--frontend-port` if the default ports are occupied. Restore the same ports on resume because the saved study records the assigned app origins. All services bind locally. `./human_study/study.sh --help` lists options. Real preparation uses the configured OpenRouter models and existing spending cap; `--demo` never calls a paid model.
 
 ## Manual setup for facilitators
 
@@ -52,18 +56,18 @@ From the repository root, use separate terminals:
 
 ```sh
 # Basic paper chatbot, normally on 8768. Uses backend/.env.
-backend/.venv/bin/python evaluation/human/baseline.py --port 8768
+backend/.venv/bin/python human_study/baseline.py --port 8768
 ```
 
 ```sh
 # Participant study flow, normally on 8766.
-python3 evaluation/human/server.py validate --participants 4
-python3 evaluation/human/server.py serve --participants 4
+python3 human_study/server.py validate --participants 4
+python3 human_study/server.py serve --participants 4
 ```
 
 Open **http://127.0.0.1:8766** for the study. For a free rehearsal, use `./dev.sh --mock`, add `--mock` to the baseline command, and `--demo` to the study command. Mock content cannot be used as real evaluation data. The study questionnaire itself never calls a model. The baseline extracts uploaded PDFs without a paid call; sending a chat message uses the shared paid model transport.
 
-If the previous preview is still running on 8766, use `serve --port 8767` and open **http://127.0.0.1:8767**. Use the same port with the `resume` command. Changed instruments need a fresh data directory if the old one contains participants: `serve --demo --data-dir evaluation/human/demo-data/comparison-v6`. This preserves earlier rehearsal data instead of rewriting it. The v6 draft requires all assessment answers, six software ratings, and final preference, and enforces the learning deadline in self-serve sessions. The question text and answer banks are unchanged. Start new collection in a fresh folder if v5 or an earlier instrument already has responses; keep earlier results labeled by their instrument version.
+If the previous preview is still running on 8766, use `serve --port 8767` and open **http://127.0.0.1:8767**. Use the same port with the `resume` command. Changed instruments need a fresh data directory if the old one contains participants: `serve --demo --data-dir human_study/demo-data/comparison-v6`. This preserves earlier rehearsal data instead of rewriting it. The v6 draft requires all assessment answers, six software ratings, and final preference, and enforces the learning deadline in self-serve sessions. The question text and answer banks are unchanged. Start new collection in a fresh folder if v5 or an earlier instrument already has responses; keep earlier results labeled by their instrument version.
 
 All services are local. The manual workflow can be used sequentially on the facilitator's computer, in person or through controlled screen sharing; self-serve participants use the launcher above on their own computers. Neither is a hosted survey link. For manual setup, if the app ports change, update `conditions.*.base_url` in [study.json](study.json) before collection. The study checks the local origin to catch a link to the wrong condition.
 
@@ -122,7 +126,7 @@ Do not give everyone Attention/chatbot and ResNet/Paper2Learn: that would comple
 
 ## Prepare fresh learning sessions
 
-`./study.sh` handles this automatically after the prequiz. The following instructions apply only to the manual facilitator workflow.
+`./human_study/study.sh` handles this automatically after the prequiz. The following instructions apply only to the manual facilitator workflow.
 
 Prepare **one baseline session and one Paper2Learn session per participant**: eight total for four people, or twelve for six. Follow the allocation table. Upload the same source PDF for a given paper in either condition. Use fresh conversations with no prior participant answers. In Paper2Learn, wait for the initial guide; the baseline is ready after text extraction. Do not ask either chatbot any questions yet. Hide prepared tabs until the prequiz is complete.
 
@@ -178,21 +182,21 @@ Suggested narration:
 >
 > Then repeat with the other paper and approach. Finally, tell us which approach you'd choose again and why. Download your results ZIP and send it to the person who invited you. Written comments are optional and you can stop anytime; if something breaks, just tell us.
 
-For a setup walkthrough, add about two minutes to show cloning, `./study.sh`, and the assigned code; cut dependency downloads and generation waits. Hide the API key. For the recording, `--demo` separates rehearsal data but still uses the real quiz bank. Use placeholder questions in a temporary `--config` copy, or crop/blur quiz text. Keep the ten-minute timer visible and cut the waiting time out of the video. The video can be shared normally; each participant's localhost address refers to their own computer.
+For a setup walkthrough, add about two minutes to show cloning, `./human_study/study.sh`, and the assigned code; cut dependency downloads and generation waits. Hide the API key. For the recording, `--demo` separates rehearsal data but still uses the real quiz bank. Use placeholder questions in a temporary `--config` copy, or crop/blur quiz text. Keep the ten-minute timer visible and cut the waiting time out of the video. The video can be shared normally; each participant's localhost address refers to their own computer.
 
 ## Data, recovery, export
 
-The manual study saves submitted steps in `evaluation/human/data/`; rehearsal data use `demo-data/`. The self-serve launcher uses the `selfserve-v6/` subfolder of each. Browser storage holds a resume token and unsaved drafts. The baseline has separate private data under the study data tree; its mock data are isolated. Default data/export directories are ignored by Git. Use the new-participant control between people; it clears browser resume state, not saved responses. The browser ZIP is the simplest per-participant export. These CLI commands remain available for facilitators:
+The manual study saves submitted steps in `human_study/data/`; rehearsal data use `demo-data/`. The self-serve launcher uses the `selfserve-v6/` subfolder of each. Browser storage holds a resume token and unsaved drafts. The baseline has separate private data under the study data tree; its mock data are isolated. Default data/export directories are ignored by Git. Use the new-participant control between people; it clears browser resume state, not saved responses. The browser ZIP is the simplest per-participant export. These CLI commands remain available for facilitators:
 
 ```sh
-python3 evaluation/human/server.py list
-python3 evaluation/human/server.py resume P01
-python3 evaluation/human/server.py export --output evaluation/human/exports
+python3 human_study/server.py list
+python3 human_study/server.py resume P01
+python3 human_study/server.py export --output human_study/exports
 ```
 
 Pass `--data-dir` to these commands if you selected a custom directory. Resume links grant access to a session; treat them as credentials. Stop retains partial responses. If a participant requests deletion, use `server.py delete P01 --confirm P01`, regenerate/remove prior exports, clear browser drafts, and separately handle linked baseline/Paper2Learn data. Never delete the shared budget ledger to clear study data.
 
-For self-serve recovery, use `python3 evaluation/human/server.py resume P01 --data-dir evaluation/human/data/selfserve-v6`; add the matching `--port` if changed. For demo recovery use the corresponding `demo-data/selfserve-v6` folder. When combining friends' ZIPs, match participant codes against the team's assignment list and check manifest run IDs, study versions, and demo labels; a repeated download of the same run is not an additional participant.
+For self-serve recovery, use `python3 human_study/server.py resume P01 --data-dir human_study/data/selfserve-v6`; add the matching `--port` if changed. For demo recovery use the corresponding `demo-data/selfserve-v6` folder. When combining friends' ZIPs, match participant codes against the team's assignment list and check manifest run IDs, study versions, and demo labels; a repeated download of the same run is not an additional participant.
 
 Exports include:
 
@@ -200,14 +204,14 @@ Exports include:
 - `sessions.csv`: paper, condition, order, app session/origin, pre/post answers/scores, separate `application_score`/`application_correct`/`application_answered`/`application_total` and item answers, familiarity, time, ratings, and comments.
 - `summary.json`: by-paper/by-condition descriptives for repeated-question gains and separate application scores, and each participant's Paper2Learn-minus-baseline gain contrast, with missing data preserved. No p-values or fabricated results.
 
-Export baseline metadata/metrics with `backend/.venv/bin/python evaluation/human/baseline.py --export evaluation/human/exports/baseline.json`. Add `--mock` for the default rehearsal folder or `--data-dir` for a custom baseline folder. Baseline export omits conversations, learner backgrounds, and PDFs. Use `backend/export_data.py` for Paper2Learn metrics. Link by condition plus app session ID, not ID alone. Keep raw free text/chats private and honor quotation permission. Feature usage in the study is self-reported, not an automatic interaction trace.
+Export baseline metadata/metrics with `backend/.venv/bin/python human_study/baseline.py --export human_study/exports/baseline.json`. Add `--mock` for the default rehearsal folder or `--data-dir` for a custom baseline folder. Baseline export omits conversations, learner backgrounds, and PDFs. Use `backend/export_data.py` for Paper2Learn metrics. Link by condition plus app session ID, not ID alone. Keep raw free text/chats private and honor quotation permission. Feature usage in the study is self-reported, not an automatic interaction trace.
 
 To include Paper2Learn's tool selections in the study export, run from the repository root after the sessions:
 
 ```sh
-mkdir -p evaluation/human/exports
-(cd backend && .venv/bin/python export_data.py ../evaluation/human/exports/paper2learn.json)
-python3 evaluation/human/server.py export --output evaluation/human/exports --paper2learn-export evaluation/human/exports/paper2learn.json
+mkdir -p human_study/exports
+(cd backend && .venv/bin/python export_data.py ../human_study/exports/paper2learn.json)
+python3 human_study/server.py export --output human_study/exports --paper2learn-export human_study/exports/paper2learn.json
 ```
 
 Use the same `PAPER2LEARN_DATA_DIR` environment setting as the app if it was customized. The backend export runs from `backend/`, as `dev.sh` does, so relative data paths resolve consistently. Add the study's `--data-dir` when needed. The join matches only Paper2Learn-condition records by `app_session_id`; baseline sessions are never enriched from this file. Missing/legacy preferences remain missing. The summary records match counts and export provenance.
@@ -230,13 +234,13 @@ Ratings are custom single items, not a validated composite or SUS score. Report 
 
 ```sh
 # Existing backend dependencies are needed for baseline tests.
-backend/.venv/bin/python -m unittest discover -s evaluation/human -p 'test_*.py'
-node evaluation/human/browser_check.mjs
-node evaluation/human/baseline_browser_check.mjs
-node evaluation/human/selfserve_browser_check.mjs
-node evaluation/human/resume_browser_check.mjs
+backend/.venv/bin/python -m unittest discover -s human_study -p 'test_*.py'
+node human_study/browser_check.mjs
+node human_study/baseline_browser_check.mjs
+node human_study/selfserve_browser_check.mjs
+node human_study/resume_browser_check.mjs
 ```
 
-Tests use fake models and temporary data. Browser checks use the existing frontend Playwright dependency. The self-serve browser check simulates preparation and downloads to exercise retries and UI states; rehearse with `./study.sh --demo` to exercise actual local learning services and result bundles. No paid model calls are needed for automated development verification.
+Tests use fake models and temporary data. Browser checks use the existing frontend Playwright dependency. The self-serve browser check simulates preparation and downloads to exercise retries and UI states; rehearse with `./human_study/study.sh --demo` to exercise actual local learning services and result bundles. No paid model calls are needed for automated development verification.
 
 For an integration rehearsal with running mock learning apps, set `STUDY_PAPER2LEARN_SESSION_URL` and `STUDY_BASELINE_SESSION_URL` to fresh mock session URLs when running `browser_check.mjs`. It will open those sessions during the temporary study and confirm both are available; it still uses synthetic quiz responses and a shortened timer. The URLs must match the configured app ports. Omit these variables for the isolated study-runner check.

@@ -4,7 +4,7 @@ Thanks for helping us test how people learn from research papers! You'll explore
 
 Allow **45–55 minutes for the study**, plus a few extra minutes for the first-time setup. You can stop at any time.
 
-**Video walkthrough:** [Watch the walkthrough](study-walkthrough.mp4). After unzipping, open `study-walkthrough.mp4` in the Paper2Learn folder if the link doesn't open.
+**Video walkthrough:** [Watch the walkthrough](study-walkthrough.mp4). If the link does not open, open the video next to this guide.
 
 ## 1. Get the study files and your code
 
@@ -57,7 +57,7 @@ Open Terminal in the extracted **Paper2Learn** folder. An easy way on a Mac:
 3. Press Enter, then run:
 
 ```bash
-./study.sh
+./human_study/study.sh
 ```
 
 When prompted, paste your OpenRouter API key and press Enter. **Nothing appears while you type or paste the key; that's normal.** It is saved locally, so you only need to enter it once. You do not need to edit a configuration file.
@@ -97,16 +97,16 @@ Once the results file has downloaded, return to Terminal and press **Ctrl+C** to
 | What happened | What to do |
 | --- | --- |
 | `uv`, `node`, or `npm` is not found | Close and reopen Terminal after installing, then repeat the version check. |
-| `Permission denied` when starting | Run `chmod +x study.sh dev.sh`, then run `./study.sh` again. |
+| `Permission denied` when starting | Run `chmod +x human_study/study.sh dev.sh`, then run `./human_study/study.sh` again. |
 | A port is already in use | Check whether the study is already running in another Terminal window. Use that running study, or stop it with Ctrl+C before restarting. If you can't find it, ask your inviter for help. |
 | The key is rejected or there aren't enough credits | Ask the person who supplied the key for help, or check your own OpenRouter key and credit. |
 | Only the browser tab was closed | Reopen **http://127.0.0.1:8766** in the same browser. If Terminal is still running the study, you don't need to start it again. |
-| The study was stopped in Terminal, or the computer restarted | Run `./study.sh` again from the **same extracted folder**, and open the study in the **same browser** to resume. The learning timer does not pause or reset. |
+| The study was stopped in Terminal, or the computer restarted | Run `./human_study/study.sh` again from the **same extracted folder**, and open the study in the **same browser** to resume. The learning timer does not pause or reset. |
 | You can't resume, or something else breaks | Keep the folder and browser data, and tell your inviter what happened. Avoid starting over under another participant code. |
 | You want to stop early | From a learning page, click **Return to study** first. Then use **Stop study** in the questionnaire and download the partial results ZIP. This ends your run; it isn't a pause button. |
 
-<!-- Recording notes for the team: use ./study.sh --demo for free rehearsal with
-fake AI content and separate data. Real participants should use ./study.sh.
+<!-- Recording notes for the team: use ./human_study/study.sh --demo for free rehearsal with
+fake AI content and separate data. Real participants should use ./human_study/study.sh.
 The demo still contains the actual assessment questions: crop or blur quiz text
 and choices in the video. Hide API keys and cut installation/generation waits.
 To skip the ten-minute wait in your rehearsal, use Return to study, expand

@@ -10,6 +10,11 @@ evals/results/
 evals/datasets/local/
 
 # Human pilot responses, exports, and rehearsal data
+human_study/data/
+human_study/demo-data/
+human_study/exports/
+human_study/paper-cache/
+# Existing installations can still resume runs kept at the original paths.
 evaluation/human/data/
 evaluation/human/demo-data/
 evaluation/human/exports/
@@ -37,3 +42,7 @@ dist/
 test-results/
 playwright-report/
 Claude outputs/
+
+# Four published exports are tracked. Ignore new participant results by default.
+human_study/results/
+evaluation/human/results/

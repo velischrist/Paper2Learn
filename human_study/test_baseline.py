@@ -17,7 +17,7 @@ class BaselineTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
-        self.pdf = (Path(__file__).resolve().parents[2] / "frontend/e2e/sample-paper.pdf").read_bytes()
+        self.pdf = (Path(__file__).resolve().parents[1] / "frontend/e2e/sample-paper.pdf").read_bytes()
 
     def client(self, mock=True):
         app = create_app(self.folder / "data", mock=mock)

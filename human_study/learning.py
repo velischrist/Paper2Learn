@@ -57,9 +57,9 @@ def verified_pdf(paper_id, cache_dir=DEFAULT_CACHE):
             raise PreparationError("The cached PDF is larger than the allowed upload size.")
         data = path.read_bytes()
     except FileNotFoundError:
-        raise PreparationError("A study PDF is missing. Restart ./study.sh to prepare the paper cache.") from None
+        raise PreparationError("A study PDF is missing. Restart ./human_study/study.sh to prepare the paper cache.") from None
     if not data.startswith(b"%PDF-") or hashlib.sha256(data).hexdigest() != source["sha256"]:
-        raise PreparationError("A cached paper did not match the pinned study source. Remove that cached PDF and restart ./study.sh.")
+        raise PreparationError("A cached paper did not match the pinned study source. Remove that cached PDF and restart ./human_study/study.sh.")
     return path, data
 
 
@@ -206,7 +206,7 @@ class Preparation:
     def bind_access(self, state, record):
         if not self.study.config.get("enforce_learning_deadline"):
             return
-        backend = HERE.parents[1] / "backend"
+        backend = HERE.parent / "backend"
         if str(backend) not in sys.path:
             sys.path.insert(0, str(backend))
         from app.study_access import bind_session
@@ -217,7 +217,7 @@ class Preparation:
     def check_mode(self, condition):
         configuration = request_json(self.base(condition) + ("/budget" if condition == "paper2learn" else "/api/config"), timeout=5)
         if type(configuration.get("mock")) is not bool or configuration["mock"] != self.study.demo:
-            raise PreparationError("The learning app mode does not match this study. Restart all services with ./study.sh (real study) or ./study.sh --mock (practice).")
+            raise PreparationError("The learning app mode does not match this study. Restart all services with ./human_study/study.sh (real study) or ./human_study/study.sh --mock (practice).")
 
     def update_from_app(self, record, app):
         if app.get("mock") is not self.study.demo:

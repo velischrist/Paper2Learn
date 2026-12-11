@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, '../..');
+const root = resolve(here, '..');
 const require = createRequire(join(root, 'frontend/package.json'));
 const { chromium, expect } = require('@playwright/test');
 const temporary = mkdtempSync(join(tmpdir(), 'paper2learn-human-browser-'));

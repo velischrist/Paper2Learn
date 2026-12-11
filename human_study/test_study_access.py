@@ -11,7 +11,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from reportlab.pdfgen import canvas

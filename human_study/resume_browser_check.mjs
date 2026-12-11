@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(join(resolve(here, '../..'), 'frontend/package.json'));
+const require = createRequire(join(resolve(here, '..'), 'frontend/package.json'));
 const { chromium, expect } = require('@playwright/test');
 const temporary = mkdtempSync(join(tmpdir(), 'paper2learn-resume-browser-'));
 const config = JSON.parse(readFileSync(join(here, 'study.json')));

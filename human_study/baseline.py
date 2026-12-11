@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local paper Q&A baseline, sharing Paper2Learn's guarded model and API budget.
 
-Run with backend/.venv/bin/python evaluation/human/baseline.py [--mock].
+Run with backend/.venv/bin/python human_study/baseline.py [--mock].
 No tools, generated guide, quizzes, or visualizations. All generation is explicit.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
-BACKEND = HERE.parents[1] / "backend"
+BACKEND = HERE.parent / "backend"
 sys.path.insert(0, str(BACKEND))
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
