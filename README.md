@@ -2,6 +2,8 @@
 
 Upload a research paper and talk it through with an AI teacher. The chat is the main view. Beside it is a learning panel where you can switch between a guide to the paper, the PDF, and what the teacher makes for you: visuals, quizzes, equation breakdowns, big pictures, primers and Linkup puzzles.
 
+![Paper2Learn showing the chat starter on the left and a page-linked guide to Attention Is All You Need on the right](assets/attention-paper-guide.jpg)
+
 ## Quick start
 
 You need:
